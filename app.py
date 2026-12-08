@@ -1,3 +1,8 @@
+from datetime import datetime, timedelta, timezone
+
+def obtenir_date_actuelle_wat() -> str:
+    tz_wat = timezone(timedelta(hours=1))
+    return datetime.now(tz_wat).strftime("%A %d %B %Y, %H:%M")
 import os
 import streamlit as st
 
@@ -146,7 +151,7 @@ def similarite_cosinus_np(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def generer_texte_local(prompt: str, modele: str = MODELE_LOCAL) -> str:
-    instruction_locale = PERSONA_HERMES + "\n\n"
+    instruction_locale = f"Date et heure actuelles (WAT) : {obtenir_date_actuelle_wat()}.\n\n" +  PERSONA_HERMES + "\n\n"
     plein = instruction_locale + prompt
     prompt_court = plein if len(plein) <= 9000 else (plein[:4000] + "\n...\n" + plein[-4900:])
     r = requests.post(
@@ -284,7 +289,7 @@ def generer_texte_cloud(prompt: str, api_key: str, modele: str = MODELE_CLOUD, i
     if not cle:
         raise RuntimeError("Renseigne ta clé API Gemini dans le volet latéral pour utiliser le mode Cloud.")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent?key={cle}"
-    prefixe_cloud = PERSONA_HERMES + " (mode Cloud via Gemini.)\n\n"
+    prefixe_cloud = f"Date et heure actuelles (WAT) : {obtenir_date_actuelle_wat()}.\n\n" +  PERSONA_HERMES + " (mode Cloud via Gemini.)\n\n"
     prompt_cloud = prefixe_cloud + str(prompt)
     parties_cloud = [{"text": prompt_cloud}]
     if image_pil is not None:
@@ -486,6 +491,9 @@ def scanner_fichiers_rapide(max_items: int = 12000) -> list[str]:
 
 
 def ouvrir_fichier_systeme(chemin: str) -> None:
+    import os
+    if os.environ.get("STREAMLIT_SERVER_HEADLESS") == "true" and not os.environ.get("OLLAMA_LOCAL_FORCE"):
+        raise RuntimeError("Ouverture directe d'un fichier local indisponible sur le serveur web.")
     p = Path(chemin)
     if not p.exists():
         raise FileNotFoundError(f"Fichier introuvable : {p.name}")
