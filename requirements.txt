@@ -1,0 +1,6 @@
+﻿streamlit
+ddgs
+google-genai
+google-generativeai
+pypdf
+pillow
