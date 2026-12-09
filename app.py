@@ -995,12 +995,6 @@ st.caption("Recherche web en temps réel et assistant Cloud")
 
 
 
-with st.chat_message("user"):
-    _txt_user = prompt if ("prompt" in locals() and prompt) else next((m.get("content", "") for m in reversed(st.session_state.get("messages", [])) if m.get("role") == "user"), "")
-    if _txt_user:
-        st.markdown(_txt_user)
-
-
 prompt = st.chat_input("Écris ton message ou ta question...")
 if prompt:
     st.session_state.setdefault("messages", [])
@@ -1167,6 +1161,13 @@ for msg in st.session_state.get("messages", []):
 
     with st.chat_message("assistant"):
         st.markdown(reponse)
+
+
+
+    with st.chat_message("user"):
+        _txt_user = prompt if ("prompt" in locals() and prompt) else next((m.get("content", "") for m in reversed(st.session_state.get("messages", [])) if m.get("role") == "user"), "")
+        if _txt_user:
+            st.markdown(_txt_user)
 
 
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
