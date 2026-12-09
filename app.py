@@ -1002,6 +1002,7 @@ if prompt:
     cle_active = (cle_api_saisie or _cle_api_serveur()).strip() if utiliser_cloud else ""
     if utiliser_cloud and not cle_active:
         reponse = "Ajoute une clé API Gemini (dans la barre latérale ou dans les Secrets Streamlit) pour discuter en mode Cloud."
+    else:
         try:
             historique_avant = st.session_state["messages"][:-1]
             try:
@@ -1159,8 +1160,6 @@ for msg in st.session_state.get("messages", []):
 
 
 
-    with st.chat_message("assistant"):
-        st.markdown(reponse)
 
 
 
