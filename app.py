@@ -6,7 +6,7 @@ def obtenir_date_actuelle_wat() -> str:
 import os
 import streamlit as st
 
-CODE_ACCES_AMIS = "HERMES2026"
+CODE_ACCES_AMIS = ""
 if CODE_ACCES_AMIS and not st.session_state.get("_ok_code"):
     st.title("Hermes IA - Acces invite")
     c = st.text_input("Code d acces :", type="password")
