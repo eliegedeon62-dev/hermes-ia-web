@@ -924,7 +924,6 @@ with st.sidebar:
 st.title("Hermes IA")
 st.caption("Recherche web en temps réel et assistant Cloud")
 
-_rendre_interface_pc_web()
 
 for msg in st.session_state.get("messages", []):
     with st.chat_message(msg.get("role", "user")):
@@ -1071,5 +1070,7 @@ def _rendre_interface_pc_web():
     with t4:
         st.json({"environnement": "Cloud" if _is_cloud else "Local", "createur": "OKOSSI Elie Gedeon"})
 
+
+_rendre_interface_pc_web()
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
     globals()["_HERMES_PC_UI_CALLED"] = True
