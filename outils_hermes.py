@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+from urllib.parse import quote_plus
+import urllib.request
 
 
 def init_memoire_table(conn_db: sqlite3.Connection) -> None:
@@ -313,6 +315,43 @@ def renommer_fichier_securise(
         return f"Erreur lors du renommage : {exc}"
 
 
+def rechercher_web_cloud(requete: str, max_resultats: int = 5) -> str:
+    """Recherche rapide via l'API instantanee DuckDuckGo en mode Cloud."""
+    requete = " ".join((requete or "").strip().split())
+    if not requete:
+        return "Aucune requete de recherche fournie."
+
+    url = (
+        "https://api.duckduckgo.com/"
+        f"?q={quote_plus(requete)}&format=json&no_html=1&skip_disambig=1"
+    )
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "HermesIA-Web/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        return f"Recherche web indisponible ({exc})."
+
+    lignes: list[str] = []
+    if data.get("AbstractText"):
+        titre = data.get("Heading") or "Resume"
+        lignes.append(f"- {titre} : {data['AbstractText']}")
+
+    for item in data.get("RelatedTopics", []):
+        if isinstance(item, dict) and item.get("Text"):
+            lignes.append(f"- {item['Text']}")
+        if len(lignes) >= max_resultats:
+            break
+
+    if not lignes:
+        return f"Aucun resultat concis trouve pour '{requete}'."
+
+    return "\n".join(lignes[:max_resultats])
+
+
 def executer_outil_cloud(
     conn_db: sqlite3.Connection,
     nom_outil: str,
@@ -395,6 +434,12 @@ def executer_outil_cloud(
             cible_chemin, nouveau_part, dossiers_session=dossiers_session
         ), False
 
+    if outil == "rechercher_web":
+        if not arg:
+            return "Precise une requete a rechercher sur le web.", False
+        resultats = rechercher_web_cloud(arg, max_resultats=5)
+        return f"Resultats web pour '{arg}' :\n{resultats}", False
+
     return f"Action non autorisee ou inconnue : {outil}", False
 
 
@@ -438,8 +483,6 @@ def _tuple_version(v_str: str) -> tuple[int, ...]:
 
 def verifier_mise_a_jour_cloud(dossier_app: str = "C:/AgentIA", timeout_sec: float = 3.0) -> dict | None:
     """Verifie uniquement en mode Cloud si une version plus recente est publiee."""
-    import urllib.request
-
     local_info = lire_version_locale(dossier_app)
     url_ver = (local_info.get("url_version") or "").strip()
     if not url_ver or "TON_UTILISATEUR" in url_ver:
