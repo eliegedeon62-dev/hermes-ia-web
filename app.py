@@ -970,6 +970,8 @@ if prompt:
         except Exception as exc:
             reponse = f"Erreur lors du traitement : {exc}"
 
+    if "reponse" not in locals() or not reponse:
+        reponse = locals().get("reponse_ia") or locals().get("texte_reponse") or locals().get("reply") or "Je suis prêt. Comment puis-je t’aider ?"
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
