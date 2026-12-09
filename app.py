@@ -994,13 +994,15 @@ st.title("Hermes IA")
 st.caption("Recherche web en temps réel et assistant Cloud")
 
 
+
+with st.chat_message("user"):
+    st.markdown(prompt)
+
+
 prompt = st.chat_input("Écris ton message ou ta question...")
 if prompt:
     st.session_state.setdefault("messages", [])
     st.session_state["messages"].append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
-
     cle_active = (cle_api_saisie or _cle_api_serveur()).strip() if utiliser_cloud else ""
     if utiliser_cloud and not cle_active:
         reponse = "Ajoute une clé API Gemini (dans la barre latérale ou dans les Secrets Streamlit) pour discuter en mode Cloud."
