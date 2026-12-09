@@ -910,6 +910,7 @@ with st.sidebar:
         except Exception as exc:
             st.error(str(exc))
 
+
 st.title("Hermes IA")
 st.caption("Recherche web en temps réel et assistant Cloud")
 
@@ -929,15 +930,29 @@ if prompt:
         reponse = "Ajoute une clé API Gemini (dans la barre latérale ou dans les Secrets Streamlit) pour discuter en mode Cloud."
     else:
         try:
-            reponse = analyser_et_executer_action_cloud(prompt)
+            historique_avant = st.session_state["messages"][:-1]
+            texte_brut = generer_texte_cloud(
+                prompt,
+                historique=historique_avant,
+                cle_api=cle_active,
+            )
+            _, reponse, reset_conv = analyser_et_executer_action_cloud(
+                conn_db,
+                texte_brut,
+            )
+            if reset_conv:
+                st.session_state["messages"] = []
+        except TypeError:
+            try:
+                texte_brut = generer_texte_cloud(prompt, cle_active)
+                _, reponse, reset_conv = analyser_et_executer_action_cloud(conn_db, texte_brut)
+                if reset_conv:
+                    st.session_state["messages"] = []
+            except Exception as exc:
+                reponse = f"Erreur lors du traitement : {exc}"
         except Exception as exc:
             reponse = f"Erreur lors du traitement : {exc}"
 
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
-    if st.session_state.get("conv_id") and conn_db is not None:
-        try:
-            sauvegarder_conversation(conn_db, st.session_state["conv_id"], st.session_state["messages"])
-        except Exception:
-            pass
