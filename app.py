@@ -974,11 +974,11 @@ def _rendre_interface_pc_web():
     st.sidebar.checkbox("Autoriser les actions sur les fichiers", value=not _is_cloud, key="_pc_ui_2")
     with st.sidebar.expander("Accès actif et dossiers"):
         st.caption("Mode Cloud actif" if _is_cloud else "Dossiers locaux actifs")
-    if st.sidebar.button("Actualiser l'index", use_container_width=True):
+    if st.sidebar.button("Actualiser l'index", use_container_width=True, key="_pc_auto_1"):
         st.info("Indexation locale disponible sur PC." if _is_cloud else "Index actualisé.")
-    if st.sidebar.button("Libérer mémoire Ollama", use_container_width=True):
+    if st.sidebar.button("Libérer mémoire Ollama", use_container_width=True, key="_pc_auto_2"):
         st.info("Ollama tourne uniquement sur le PC local." if _is_cloud else "Mémoire Ollama libérée.")
-    if st.sidebar.button("Annuler la dernière action", use_container_width=True):
+    if st.sidebar.button("Annuler la dernière action", use_container_width=True, key="_pc_auto_3"):
         st.info("Aucune action locale récente à annuler.")
     st.title("Hermes IA")
     with st.expander("Presse-papier rapide"):
