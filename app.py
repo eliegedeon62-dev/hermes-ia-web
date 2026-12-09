@@ -291,6 +291,9 @@ def _nettoyer_erreur_api(msg: str) -> str:
     return _re_sec.sub(r"([?&]key=)[^&\s]+", r"\1[MASQUEE]", str(msg))
 
 def generer_texte_cloud(prompt: str, api_key: str, modele: str = MODELE_CLOUD, image_pil=None) -> str:
+    _r = "Tu es Hermes, un assistant conçu et créé par OKOSSI Elie Gedeon. Si on te demande qui t'a créé, conçu ou développé, réponds toujours que tu as été créé par OKOSSI Elie Gedeon. Ne dis jamais que tu as été créé par Google.\n\n"
+    if isinstance(prompt, str) and "OKOSSI Elie Gedeon" not in prompt:
+        prompt = _r + prompt
     cle = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
     if not cle:
         raise RuntimeError("Renseigne ta clé API Gemini dans le volet latéral pour utiliser le mode Cloud.")
