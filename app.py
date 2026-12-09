@@ -1029,7 +1029,24 @@ def _rendre_interface_pc_web():
                 with st.expander("Aperçu du texte lu par Hermès"):
                     st.text_area("Contenu extrait", value=st.session_state["_hermes_contexte_docs"], height=180, key="_pc_apercu_docs_lus")
     with t3:
-        st.info("Module Organisation et photos prêt.")
+        autorise_photos = st.checkbox(
+            "J'autorise Hermès à consulter uniquement les photos que je sélectionne dans cette session",
+            value=False,
+            key="_pc_auth_photos_session",
+        )
+        if not autorise_photos:
+            st.warning("Accès aux photos bloqué : coche l'autorisation ci-dessus pour importer des images.")
+        else:
+            photos_autorisees = st.file_uploader(
+                "Sélectionner une ou plusieurs photos (PC ou téléphone)",
+                type=["png", "jpg", "jpeg", "webp"],
+                accept_multiple_files=True,
+                key="_pc_upload_photos_autorisees",
+            )
+            if photos_autorisees:
+                st.session_state["_hermes_photos_autorisees"] = [img.name for img in photos_autorisees]
+                st.success(f"{len(photos_autorisees)} photo(s) autorisée(s) dans cette session : " + ", ".join(img.name for img in photos_autorisees))
+                st.image(photos_autorisees, caption=[img.name for img in photos_autorisees], width=220)
     with t4:
         st.json({"environnement": "Cloud" if _is_cloud else "Local", "createur": "OKOSSI Elie Gedeon"})
 
