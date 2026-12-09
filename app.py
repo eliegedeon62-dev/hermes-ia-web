@@ -75,7 +75,10 @@ def _normaliser_texte_reponse(val):
     return str(val).strip()
 
 
-CODE_ACCES_AMIS = ""
+try:
+    CODE_ACCES_AMIS = str(st.secrets.get("CODE_ACCES", "")).strip()
+except Exception:
+    CODE_ACCES_AMIS = ""
 if CODE_ACCES_AMIS and not st.session_state.get("_ok_code"):
     st.title("Hermes IA - Acces invite")
     c = st.text_input("Code d acces :", type="password")
@@ -377,7 +380,7 @@ def generer_texte_cloud(prompt: str, api_key: str, modele: str = MODELE_CLOUD, i
         prompt = _r + prompt
     cle = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
     if not cle:
-        raise RuntimeError("Renseigne ta clé API Gemini dans le volet latéral pour utiliser le mode Cloud.")
+        raise RuntimeError("Le mode Cloud n'est pas configuré sur ce site.")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent?key={cle}"
     prefixe_cloud = f"Date et heure actuelles (WAT) : {obtenir_date_actuelle_wat()}.\n\n" +  PERSONA_HERMES + " (mode Cloud via Gemini.)\n\n"
     prompt_cloud = prefixe_cloud + str(prompt)
@@ -951,20 +954,10 @@ with st.sidebar:
     )
     utiliser_cloud = mode_choisi.startswith("Cloud")
     autoriser_cloud = True
-    cle_api_saisie = cfg_utilisateur.get("gemini_api_key", os.environ.get("GEMINI_API_KEY", ""))
+    cle_api_saisie = ""
 
     if utiliser_cloud:
         autoriser_cloud = st.checkbox("Autoriser l'envoi du texte extrait vers le Cloud", value=True)
-        nouvelle_cle = st.text_input(
-            "Clé API Gemini personnelle",
-            value=cle_api_saisie,
-            type="password",
-            placeholder="AIza...",
-        )
-        if nouvelle_cle != cle_api_saisie:
-            cfg_utilisateur["gemini_api_key"] = nouvelle_cle.strip()
-            sauvegarder_config(cfg_utilisateur)
-            cle_api_saisie = nouvelle_cle.strip()
 
     autoriser_actions = st.checkbox("Autoriser les actions sur les fichiers", value=True)
 
@@ -1007,7 +1000,7 @@ if prompt:
     st.session_state["messages"].append({"role": "user", "content": prompt})
     cle_active = (cle_api_saisie or _cle_api_serveur()).strip() if utiliser_cloud else ""
     if utiliser_cloud and not cle_active:
-        reponse = "Ajoute une clé API Gemini (dans la barre latérale ou dans les Secrets Streamlit) pour discuter en mode Cloud."
+        reponse = "Le mode Cloud n'est pas configuré sur ce site."
     else:
         try:
             historique_avant = st.session_state["messages"][:-1]
