@@ -1046,7 +1046,7 @@ if prompt:
         if "texte_brut" in locals() and texte_brut:
             reponse = _format_reponse_cloud(texte_brut) if "_format_reponse_cloud" in globals() else str(texte_brut)
         else:
-            reponse = "Réponse indisponible : vérifie la clé API Gemini ou les logs."
+            reponse = str(exc) if "exc" in locals() and exc else "Erreur appel Cloud (clé API ou modèle)"
     elif "_format_reponse_cloud" in globals():
         reponse = _format_reponse_cloud(reponse)
     else:
