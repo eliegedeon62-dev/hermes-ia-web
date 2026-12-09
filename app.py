@@ -260,7 +260,10 @@ def executer_outil_cloud(conn_db: sqlite3.Connection, nom_outil: str, argument: 
             return "\n".join(lignes_res)
         except Exception as exc:
             return f"Erreur lors de la recherche : {exc}"
-
+if outil == "rechercher_web":
+    if not arg:
+        return "Precise une requete a rechercher sur le web."
+    return f"Resultats web pour '{arg}' :\n{rechercher_web_cloud(arg, max_resultats=5)}"
     return f"Action non autorisee ou inconnue : {outil}"
 
 
