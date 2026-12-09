@@ -6,6 +6,35 @@ def obtenir_date_actuelle_wat() -> str:
 import os
 import streamlit as st
 
+def _format_reponse_cloud(val):
+    if val is None:
+        return "Bonjour ! Comment puis-je t'aider ?"
+    if isinstance(val, str):
+        txt = val.strip()
+        return txt if txt else "Bonjour ! Comment puis-je t'aider ?"
+    if isinstance(val, list):
+        morceaux = []
+        for item in val:
+            if isinstance(item, str):
+                if item.strip():
+                    morceaux.append(item.strip())
+            elif isinstance(item, dict):
+                t = item.get("text") or item.get("content") or str(item)
+                if str(t).strip():
+                    morceaux.append(str(t).strip())
+            else:
+                if str(item).strip():
+                    morceaux.append(str(item).strip())
+        res = "\n\n".join(morceaux).strip()
+        return res if res else "Bonjour ! Comment puis-je t'aider ?"
+    if isinstance(val, dict):
+        t = val.get("text") or val.get("content") or str(val)
+        res = str(t).strip()
+        return res if res else "Bonjour ! Comment puis-je t'aider ?"
+    res = str(val).strip()
+    return res if res else "Bonjour ! Comment puis-je t'aider ?"
+
+
 def _to_clean_str(val):
     if val is None:
         return ""
@@ -1022,9 +1051,9 @@ if prompt:
                 try:
                     reponse = generer_texte_cloud(_q, st.session_state.get("messages", []))
                 except Exception as _err:
-                    reponse = f"Erreur de génération : {_err}"
+                    reponse = _format_reponse_cloud(locals().get("reponse"))
             except Exception as _err:
-                reponse = f"Erreur de génération : {_err}"
+                reponse = _format_reponse_cloud(locals().get("reponse"))
         else:
             reponse = "Je suis prêt. Comment puis-je t'aider ?"
         try:
@@ -1033,9 +1062,9 @@ if prompt:
             try:
                 reponse = generer_texte_cloud(_q, st.session_state.get("messages", []))
             except Exception as _err:
-                reponse = f"Erreur de génération : {_err}"
+                reponse = _format_reponse_cloud(locals().get("reponse"))
         except Exception as _err:
-            reponse = f"Erreur de génération : {_err}"
+            reponse = _format_reponse_cloud(locals().get("reponse"))
     else:
         reponse = "Je suis prêt. Comment puis-je t'aider ?"
     if not reponse:
@@ -1044,6 +1073,7 @@ if prompt:
         reponse = _normaliser_texte_reponse(reponse) or "Je suis prêt. Comment puis-je t'aider ?"
     if "reponse" in locals():
         reponse = _to_clean_str(reponse) or "Bonjour ! Comment puis-je t'aider ?"
+    reponse = _format_reponse_cloud(reponse) if "reponse" in locals() else "Bonjour ! Comment puis-je t'aider ?"
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
@@ -1135,6 +1165,8 @@ def _rendre_interface_pc_web():
                 st.image(photos_autorisees, caption=[img.name for img in photos_autorisees], width=220)
     with t4:
         st.json({"environnement": "Cloud" if _is_cloud else "Local", "createur": "OKOSSI Elie Gedeon"})
+
+
 
 
 
