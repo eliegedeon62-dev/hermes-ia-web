@@ -936,16 +936,20 @@ if prompt:
                 historique=historique_avant,
                 cle_api=cle_active,
             )
+            reponse = texte_brut
+            reset_conv = False
             res_action = analyser_et_executer_action_cloud(
                 conn_db,
                 texte_brut,
             )
             if isinstance(res_action, tuple) and len(res_action) == 3:
-                _, reponse, reset_conv = res_action
+                _, res_texte, reset_conv = res_action
+                if isinstance(res_texte, str) and res_texte:
+                    reponse = res_texte
             elif isinstance(res_action, tuple) and len(res_action) == 2:
-                reponse, reset_conv = res_action
-            else:
-                reponse, reset_conv = str(res_action), False
+                a_ok, reset_conv = res_action
+                if isinstance(a_ok, str) and a_ok:
+                    reponse = a_ok
             if reset_conv:
                 st.session_state["messages"] = []
         except TypeError:
