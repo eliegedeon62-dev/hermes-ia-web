@@ -986,9 +986,9 @@ if prompt:
         except Exception as _err:
             reponse = f"Erreur de génération : {_err}"
     else:
-        reponse = "Je suis prêt. Comment puis-je t’aider ?'
+        reponse = "Je suis prêt. Comment puis-je t'aider ?"
     if not reponse:
-        reponse = "Je suis prêt. Comment puis-je t’aider ?"
+        reponse = "Je suis prêt. Comment puis-je t'aider ?"
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
