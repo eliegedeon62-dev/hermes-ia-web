@@ -1068,7 +1068,7 @@ if prompt:
     if "reponse" in locals():
         reponse = _normaliser_texte_reponse(reponse) or "Je suis prêt. Comment puis-je t'aider ?"
     if "reponse" in locals():
-        reponse = _to_clean_str(reponse) or "Bonjour ! Comment puis-je t'aider ?"
+        reponse = _to_clean_str(reponse) or "Réponse vide reçue du modèle Cloud."
     reponse = _format_reponse_cloud(reponse) if "reponse" in locals() else "Bonjour ! Comment puis-je t'aider ?"
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
@@ -1210,5 +1210,5 @@ if "generer_texte_cloud" in globals() and not getattr(generer_texte_cloud, "_her
             out = _orig_gen_cloud(*args, **kwargs)
         except Exception as exc:
             return f"Erreur Cloud : {exc}"
-        return _texte_depuis_resultat(out) or "Bonjour ! Comment puis-je t'aider ?"
+        return _texte_depuis_resultat(out) or "Réponse vide reçue du modèle Cloud."
     generer_texte_cloud._hermes_wrapped = True
