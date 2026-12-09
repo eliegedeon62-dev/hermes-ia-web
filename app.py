@@ -1176,6 +1176,10 @@ for msg in st.session_state.get("messages", []):
 
 
 
+
+
+
+
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
     globals()["_HERMES_PC_UI_CALLED"] = True
 
