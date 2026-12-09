@@ -1003,3 +1003,7 @@ if "st.tabs" not in s and tag not in s:
     p.write_text(s + block, encoding="utf-8"); print("UI ajoutée à app.py")
 else:
     print("UI déjà présente ou st.tabs déjà trouvé")
+
+if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
+    globals()["_HERMES_PC_UI_CALLED"] = True
+    _rendre_interface_pc_web()
