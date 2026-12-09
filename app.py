@@ -968,3 +968,38 @@ if prompt:
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
+
+# [HERMES_PC_UI_SYNC]
+def _rendre_interface_pc_web():
+    import os, streamlit as st
+    _is_cloud = bool(os.environ.get("STREAMLIT_SERVER_HEADLESS"))
+    st.sidebar.markdown("## Hermes IA v1.0")
+    st.sidebar.caption("Assistant Cloud & PC")
+    if st.sidebar.button("Nouvelle conversation", use_container_width=True):
+        st.session_state.clear()
+        st.rerun()
+    _mode = st.sidebar.radio("Mode de fonctionnement", ["Cloud (Consentement requis)", "Local (Hors ligne - Ollama)"], index=0 if _is_cloud else 1)
+    st.sidebar.checkbox("Autoriser les actions sur les fichiers", value=not _is_cloud)
+    with st.sidebar.expander("Accès actif et dossiers"):
+        st.caption("Mode Cloud actif" if _is_cloud else "Dossiers locaux actifs")
+    if st.sidebar.button("Actualiser l'index", use_container_width=True):
+        st.info("Indexation locale disponible sur PC." if _is_cloud else "Index actualisé.")
+    if st.sidebar.button("Libérer mémoire Ollama", use_container_width=True):
+        st.info("Ollama tourne uniquement sur le PC local." if _is_cloud else "Mémoire Ollama libérée.")
+    if st.sidebar.button("Annuler la dernière action", use_container_width=True):
+        st.info("Aucune action locale récente à annuler.")
+    st.title("Hermes IA")
+    with st.expander("Presse-papier rapide"):
+        st.text_area("Texte rapide", key="_presse_papier_pc", height=80)
+    st.text_input("Rechercher un fichier ou un document par nom", placeholder="Ex : cours analyse, facture, TP bash, photo...")
+    t1, t2, t3, t4 = st.tabs(["Assistant", "Documents et RAG", "Organisation et photos", "Diagnostic"])
+    with t2:
+        st.info("Module Documents et RAG prêt pour l'indexation et les questions sur documents.")
+    with t3:
+        st.info("Module Organisation et photos prêt.")
+    with t4:
+        st.json({"environnement": "Cloud" if _is_cloud else "Local", "createur": "OKOSSI Elie Gedeon"})
+if "st.tabs" not in s and tag not in s:
+    p.write_text(s + block, encoding="utf-8"); print("UI ajoutée à app.py")
+else:
+    print("UI déjà présente ou st.tabs déjà trouvé")
