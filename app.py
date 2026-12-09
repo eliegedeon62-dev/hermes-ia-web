@@ -1035,15 +1035,15 @@ if prompt:
                 st.session_state["messages"] = []
         except Exception as exc:
             reponse = f"Erreur lors du traitement : {exc}"
-
-    if "texte_brut" in locals() and texte_brut and ("reponse" not in locals() or not reponse):
-        reponse = texte_brut
-    if "reponse" not in locals() or not reponse:
-        reponse = "Aucune réponse générée. Vérifie la configuration du modèle Cloud ou ta clé API."
-    elif "_format_reponse_cloud" in globals():
-        reponse = _format_reponse_cloud(reponse)
-    else:
-        reponse = str(reponse)
+        if "reponse" not in locals() or not reponse:
+            if "texte_brut" in locals() and texte_brut:
+                reponse = _format_reponse_cloud(texte_brut) if "_format_reponse_cloud" in globals() else str(texte_brut)
+            else:
+                reponse = "Clé API manquante ou réponse vide du modèle Cloud. Vérifie ta clé Gemini ou les logs Streamlit."
+        elif "_format_reponse_cloud" in globals():
+            reponse = _format_reponse_cloud(reponse)
+        else:
+            reponse = str(reponse)
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
 # [HERMES_PC_UI_SYNC]
 def _rendre_interface_pc_web():
@@ -1185,6 +1185,13 @@ if "generer_texte_cloud" in globals() and not getattr(generer_texte_cloud, "_her
         try:
             out = _orig_gen_cloud(*args, **kwargs)
         except Exception as exc:
-            return f"Erreur Cloud : {exc}"
-        return _texte_depuis_resultat(out) or "Réponse vide reçue du modèle Cloud."
-    generer_texte_cloud._hermes_wrapped = True
+            reponse = f"Erreur lors du traitement : {exc}"
+        if "reponse" not in locals() or not reponse:
+            if "texte_brut" in locals() and texte_brut:
+                reponse = _format_reponse_cloud(texte_brut) if "_format_reponse_cloud" in globals() else str(texte_brut)
+            else:
+                reponse = "Clé API manquante ou réponse vide du modèle Cloud. Vérifie ta clé Gemini ou les logs Streamlit."
+        elif "_format_reponse_cloud" in globals():
+            reponse = _format_reponse_cloud(reponse)
+        else:
+            reponse = str(reponse)
