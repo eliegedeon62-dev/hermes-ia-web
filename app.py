@@ -970,8 +970,8 @@ def _rendre_interface_pc_web():
     if st.sidebar.button("Nouvelle conversation", use_container_width=True):
         st.session_state.clear()
         st.rerun()
-    _mode = st.sidebar.radio("Mode de fonctionnement", ["Cloud (Consentement requis)", "Local (Hors ligne - Ollama)"], index=0 if _is_cloud else 1)
-    st.sidebar.checkbox("Autoriser les actions sur les fichiers", value=not _is_cloud)
+    _mode = st.sidebar.radio("Mode de fonctionnement", ["Cloud (Consentement requis)", "Local (Hors ligne - Ollama)"], index=0 if _is_cloud else 1, key="_pc_ui_1")
+    st.sidebar.checkbox("Autoriser les actions sur les fichiers", value=not _is_cloud, key="_pc_ui_2")
     with st.sidebar.expander("Accès actif et dossiers"):
         st.caption("Mode Cloud actif" if _is_cloud else "Dossiers locaux actifs")
     if st.sidebar.button("Actualiser l'index", use_container_width=True):
@@ -983,7 +983,7 @@ def _rendre_interface_pc_web():
     st.title("Hermes IA")
     with st.expander("Presse-papier rapide"):
         st.text_area("Texte rapide", key="_presse_papier_pc", height=80)
-    st.text_input("Rechercher un fichier ou un document par nom", placeholder="Ex : cours analyse, facture, TP bash, photo...")
+    st.text_input("Rechercher un fichier ou un document par nom", placeholder="Ex : cours analyse, facture, TP bash, photo...", key="_pc_ui_3")
     t1, t2, t3, t4 = st.tabs(["Assistant", "Documents et RAG", "Organisation et photos", "Diagnostic"])
     with t2:
         st.info("Module Documents et RAG prêt pour l'indexation et les questions sur documents.")
