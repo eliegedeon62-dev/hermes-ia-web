@@ -6,6 +6,26 @@ def obtenir_date_actuelle_wat() -> str:
 import os
 import streamlit as st
 
+def _normaliser_texte_reponse(val):
+    if val is None:
+        return ""
+    if isinstance(val, str):
+        return val
+    if isinstance(val, list):
+        morceaux = []
+        for item in val:
+            if isinstance(item, str):
+                morceaux.append(item)
+            elif isinstance(item, dict):
+                morceaux.append(str(item.get("text") or item.get("content") or item))
+            else:
+                morceaux.append(str(item))
+        return "\n".join(m for m in morceaux if m).strip()
+    if isinstance(val, dict):
+        return str(val.get("text") or val.get("content") or val).strip()
+    return str(val).strip()
+
+
 CODE_ACCES_AMIS = ""
 if CODE_ACCES_AMIS and not st.session_state.get("_ok_code"):
     st.title("Hermes IA - Acces invite")
@@ -1000,6 +1020,8 @@ if prompt:
         reponse = "Je suis prêt. Comment puis-je t'aider ?"
     if not reponse:
         reponse = "Je suis prêt. Comment puis-je t'aider ?"
+    if "reponse" in locals():
+        reponse = _normaliser_texte_reponse(reponse) or "Je suis prêt. Comment puis-je t'aider ?"
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
