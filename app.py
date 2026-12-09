@@ -911,6 +911,7 @@ with st.sidebar:
             st.error(str(exc))
 
 
+
 st.title("Hermes IA")
 st.caption("Recherche web en temps réel et assistant Cloud")
 
@@ -931,41 +932,33 @@ if prompt:
     else:
         try:
             historique_avant = st.session_state["messages"][:-1]
-            texte_brut = generer_texte_cloud(
-                prompt,
-                historique=historique_avant,
-                cle_api=cle_active,
-            )
+            try:
+                texte_brut = generer_texte_cloud(
+                    prompt,
+                    historique=historique_avant,
+                    cle_api=cle_active,
+                )
+            except TypeError:
+                texte_brut = generer_texte_cloud(prompt, cle_active)
+
+            if not isinstance(texte_brut, str):
+                texte_brut = str(texte_brut)
+
             reponse = texte_brut
             reset_conv = False
-            res_action = analyser_et_executer_action_cloud(
-                conn_db,
-                texte_brut,
-            )
-            if isinstance(res_action, tuple) and len(res_action) == 3:
-                _, res_texte, reset_conv = res_action
-                if isinstance(res_texte, str) and res_texte:
-                    reponse = res_texte
-            elif isinstance(res_action, tuple) and len(res_action) == 2:
-                a_ok, reset_conv = res_action
-                if isinstance(a_ok, str) and a_ok:
-                    reponse = a_ok
+            res_action = analyser_et_executer_action_cloud(conn_db, texte_brut)
+            if isinstance(res_action, tuple):
+                if len(res_action) == 3:
+                    _, res_texte, reset_conv = res_action
+                    if isinstance(res_texte, str) and res_texte.strip():
+                        reponse = res_texte
+                elif len(res_action) == 2:
+                    val0, reset_conv = res_action
+                    if isinstance(val0, str) and val0.strip():
+                        reponse = val0
+
             if reset_conv:
                 st.session_state["messages"] = []
-        except TypeError:
-            try:
-                texte_brut = generer_texte_cloud(prompt, cle_active)
-                res_action = analyser_et_executer_action_cloud(conn_db, texte_brut)
-                if isinstance(res_action, tuple) and len(res_action) == 3:
-                    _, reponse, reset_conv = res_action
-                elif isinstance(res_action, tuple) and len(res_action) == 2:
-                    reponse, reset_conv = res_action
-                else:
-                    reponse, reset_conv = str(res_action), False
-                if reset_conv:
-                    st.session_state["messages"] = []
-            except Exception as exc:
-                reponse = f"Erreur lors du traitement : {exc}"
         except Exception as exc:
             reponse = f"Erreur lors du traitement : {exc}"
 
