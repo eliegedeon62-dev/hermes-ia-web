@@ -929,15 +929,7 @@ if prompt:
         reponse = "Ajoute une clé API Gemini (dans la barre latérale ou dans les Secrets Streamlit) pour discuter en mode Cloud."
     else:
         try:
-            historique_avant = st.session_state["messages"][:-1]
-            reponse = analyser_et_executer_action_cloud(
-                prompt,
-                historique=historique_avant,
-                cle_api=cle_active,
-                autoriser_cloud=autoriser_cloud,
-                autoriser_actions=autoriser_actions,
-                conn_db=conn_db,
-            )
+            reponse = analyser_et_executer_action_cloud(prompt)
         except Exception as exc:
             reponse = f"Erreur lors du traitement : {exc}"
 
