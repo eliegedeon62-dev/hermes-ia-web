@@ -1,277 +1,453 @@
-from datetime import datetime, timedelta, timezone
-
-def obtenir_date_actuelle_wat() -> str:
-    tz_wat = timezone(timedelta(hours=1))
-    return datetime.now(tz_wat).strftime("%A %d %B %Y, %H:%M")
-import os
-import streamlit as st
-
-def _cle_api_serveur() -> str:
-    try:
-        if "GEMINI_API_KEY" in st.secrets:
-            return str(st.secrets["GEMINI_API_KEY"]).strip()
-    except Exception:
-        pass
-    return os.environ.get("GEMINI_API_KEY", "").strip()
-
-import io
-import base64
-# -*- coding: utf-8 -*-
 from datetime import datetime
-from pathlib import Path
 import json
 import os
+from pathlib import Path
 import re
 import sqlite3
-from outils_hermes import (
-    analyser_et_executer_action_cloud,
-    detecter_et_memoriser_discret,
-    enregistrer_memoire_regle,
-    executer_outil_cloud,
-    extraire_texte_fichier_autonome,
-    init_memoire_table,
-    rechercher_web_cloud,
-    recuperer_memoire_active,
-    renommer_fichier_securise,
-    trouver_fichiers_sur_pc,
-)
+from urllib.parse import quote_plus
+import urllib.request
 
-import numpy as np
-import requests
-import streamlit as st
 
-import streamlit.components.v1 as _components
-
-def _hermes_scroll_bas():
-    # HERMES_AUTO_SCROLL_V4
-    st.markdown('<div id="hermes-bas-chat" style="height:120px;"></div>', unsafe_allow_html=True)
-    _components.html(
+def init_memoire_table(conn_db: sqlite3.Connection) -> None:
+    conn_db.execute(
         """
-        <script>
-        (function() {
-            function scrollDown() {
-                try {
-                    const pdoc = window.parent.document;
-                    const msgs = pdoc.querySelectorAll('[data-testid="stChatMessage"]');
-                    const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
-                    const anchor = pdoc.getElementById('hermes-bas-chat');
-
-                    if (lastMsg) {
-                        lastMsg.style.scrollMarginBottom = '140px';
-                        lastMsg.scrollIntoView({ behavior: 'auto', block: 'nearest' });
-                    }
-                    if (anchor) {
-                        anchor.scrollIntoView({ behavior: 'auto', block: 'end' });
-                    }
-
-                    const containers = [
-                        pdoc.querySelector('section.main'),
-                        pdoc.querySelector('[data-testid="stAppViewContainer"]'),
-                        pdoc.scrollingElement
-                    ].filter(Boolean);
-
-                    for (const el of containers) {
-                        if (el.scrollHeight > el.clientHeight) {
-                            el.scrollTop = el.scrollHeight;
-                        }
-                    }
-                    if (window.parent) {
-                        window.parent.scrollTo(0, pdoc.body.scrollHeight);
-                    }
-                } catch (e) {}
-            }
-            scrollDown();
-            setTimeout(scrollDown, 150);
-            setTimeout(scrollDown, 400);
-            setTimeout(scrollDown, 800);
-        })();
-        </script>
-        """,
-        height=0,
-        width=0,
+        CREATE TABLE IF NOT EXISTS memoire_apprise (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            mode_origine TEXT NOT NULL,
+            contenu TEXT NOT NULL UNIQUE,
+            cree_le TEXT NOT NULL
+        );
+        """
     )
+    conn_db.commit()
 
 
-
-MODELE_LOCAL = "llama3.2:latest"
-MODELE_EMBED = "nomic-embed-text"
-OLLAMA_BASE = "http://localhost:11434"
-OLLAMA_EMBED_URL = f"{OLLAMA_BASE}/api/embeddings"
-
-MODELE_CLOUD = "gemini-flash-lite-latest"
-
-DB_PATH = Path(r"C:\AgentIA\hermes_rag.sqlite")
-
-CONFIG_PATH = Path(r"C:\AgentIA\config_hermes.json")
-
-MESSAGE_ACCUEIL = "Bonjour, je suis Hermes. Comment puis-je t'aider aujourd'hui ?"
-
-EXTENSIONS_IMG = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
-
-APP_VERSION = "1.0"
-
-PERSONA_HERMES = "Tu es Hermes, un assistant IA local utile, clair, concis et bienveillant."
-
-OLLAMA_GENERATE_URL = f"{OLLAMA_BASE}/api/generate"
-
-def charger_config() -> dict:
-    if CONFIG_PATH.exists():
-        try:
-            return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        except Exception:
-            return {}
-    return {}
+def enregistrer_memoire_regle(
+    conn_db: sqlite3.Connection, contenu: str, mode_origine: str = "Local"
+) -> bool:
+    regle = " ".join((contenu or "").strip().split())
+    if len(regle) < 4:
+        return False
+    regle = regle[:240]
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        conn_db.execute(
+            "INSERT OR IGNORE INTO memoire_apprise (mode_origine, contenu, cree_le) VALUES (?, ?, ?)",
+            (mode_origine, regle, now_str),
+        )
+        conn_db.commit()
+        return True
+    except sqlite3.Error:
+        return False
 
 
-def sauvegarder_config(cfg: dict) -> None:
-    CONFIG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+def recuperer_memoire_active(
+    conn_db: sqlite3.Connection, limite: int = 5, max_chars: int = 500
+) -> str:
+    try:
+        rows = conn_db.execute(
+            "SELECT contenu FROM memoire_apprise ORDER BY id DESC LIMIT ?",
+            (int(limite),),
+        ).fetchall()
+    except sqlite3.Error:
+        return ""
+    if not rows:
+        return ""
+    lignes = [f"- {r[0]}" for r in reversed(rows) if r and r[0]]
+    bloc = "Regles et preferences memorisees :\n" + "\n".join(lignes)
+    return bloc[:max_chars]
 
 
-def obtenir_embedding_local(texte: str) -> np.ndarray:
-    embed_url = f"{OLLAMA_BASE}/api/embed"
-    r = requests.post(embed_url, json={"model": MODELE_EMBED, "input": texte}, timeout=120)
-    if r.status_code == 404:
-        r = requests.post(OLLAMA_EMBED_URL, json={"model": MODELE_EMBED, "prompt": texte}, timeout=120)
-    r.raise_for_status()
-    data = r.json()
-    emb = None
-    if isinstance(data.get("embeddings"), list) and data["embeddings"]:
-        emb = data["embeddings"][0]
-    elif isinstance(data.get("embedding"), list):
-        emb = data.get("embedding")
-    if not isinstance(emb, list) or not emb:
-        raise ValueError("Embedding vide renvoyé par Ollama (vérifiez : ollama pull nomic-embed-text).")
-    return np.asarray(emb, dtype=np.float32)
-
-
-def similarite_cosinus_np(a: np.ndarray, b: np.ndarray) -> float:
-    denom = float(np.linalg.norm(a) * np.linalg.norm(b))
-    if denom == 0.0:
-        return 0.0
-    return float(np.dot(a, b) / denom)
-
-
-def generer_texte_local(prompt: str, modele: str = MODELE_LOCAL) -> str:
-    instruction_locale = f"Date et heure actuelles (WAT) : {obtenir_date_actuelle_wat()}.\n\n" +  PERSONA_HERMES + "\n\n"
-    plein = instruction_locale + prompt
-    prompt_court = plein if len(plein) <= 9000 else (plein[:4000] + "\n...\n" + plein[-4900:])
-    r = requests.post(
-        OLLAMA_GENERATE_URL,
-        json={
-            "model": modele,
-            "prompt": prompt_court,
-            "stream": False,
-            "keep_alive": "15m",
-            "options": {
-                "num_ctx": 4096,
-                "num_predict": 500,
-                "temperature": 0.2,
-            },
-        },
-        timeout=120,
-    )
-    r.raise_for_status()
-    return str(r.json().get("response", "")).strip()
-
-
-def liberer_memoire_ollama(modele: str = MODELE_LOCAL) -> str:
-    r = requests.post(
-        OLLAMA_GENERATE_URL,
-        json={"model": modele, "prompt": "", "stream": False, "keep_alive": 0},
-        timeout=15,
-    )
-    r.raise_for_status()
-    return f"Mémoire libérée pour {modele}."
-
-
-
-def rechercher_documents_multi(conn_db: sqlite3.Connection, requete: str, max_fichiers: int = 8) -> list[tuple[str, str]]:
-    mots = [
-        m.lower() for m in re.findall(r"[\wÀ-ÿ_-]{3,}", requete or "")
-        if m.lower() not in {"trouve", "cherche", "document", "fichier", "cours", "avec", "pour", "les", "des", "une", "sur", "dans", "qui", "est", "que", "moi", "mon", "mes"}
+def detecter_et_memoriser_discret(
+    conn_db: sqlite3.Connection, prompt_user: str
+) -> str | None:
+    texte = (prompt_user or "").strip()
+    motifs = [
+        r"(?i)^(?:retiens|memorise|souviens-toi|note)\s+(?:que\s+)?(.+)$",
+        r"(?i)^(?:a partir de maintenant|dorénavant|dorenavant)\s*[:,]?\s*(.+)$",
     ]
-    if not mots:
-        mots = [requete.strip()] if (requete or "").strip() else []
-    if not mots:
-        return []
+    for motif in motifs:
+        m = re.match(motif, texte)
+        if m:
+            regle = m.group(1).strip(" .")
+            if enregistrer_memoire_regle(conn_db, regle, mode_origine="Local"):
+                return regle
+    return None
 
-    clauses = []
-    params: list[str] = []
-    for mot in mots[:8]:
-        motif = f"%{mot}%"
-        clauses.append("(chemin_fichier LIKE ? OR contenu LIKE ?)")
-        params.extend([motif, motif])
 
-    sql = (
-        "SELECT chemin_fichier, contenu, "
-        + " + ".join(["(CASE WHEN chemin_fichier LIKE ? OR contenu LIKE ? THEN 1 ELSE 0 END)"] * len(mots[:8]))
-        + " AS score "
-        "FROM index_rag WHERE " + " OR ".join(clauses) + " "
-        "ORDER BY score DESC, id DESC LIMIT 120"
-    )
-    score_params: list[str] = []
-    for mot in mots[:8]:
-        motif = f"%{mot}%"
-        score_params.extend([motif, motif])
+def dossiers_autorises_cloud(dossiers_session: list[str] | None = None) -> list[Path]:
+    dossiers: list[Path] = []
+    if dossiers_session:
+        for d in dossiers_session:
+            pth = Path(d)
+            if pth.exists() and pth.is_dir():
+                dossiers.append(pth.resolve())
+    if not dossiers:
+        for defaut in [
+            Path.home() / "Documents",
+            Path.home() / "Downloads",
+            Path.home() / "Desktop",
+            Path("C:/AgentIA"),
+        ]:
+            if defaut.exists() and defaut.is_dir():
+                dossiers.append(defaut.resolve())
+    uniques: list[Path] = []
+    for d in dossiers:
+        if d not in uniques:
+            uniques.append(d)
+    return uniques
 
-    rows = conn_db.execute(sql, score_params + params).fetchall()
-    resultats_par_fichier: dict[str, str] = {}
-    for chemin, contenu, _score in rows:
-        if not chemin:
+
+def chemin_dans_dossiers_autorises(cible: Path, dossiers: list[Path]) -> bool:
+    try:
+        res = cible.resolve()
+    except Exception:
+        return False
+    for base in dossiers:
+        try:
+            res.relative_to(base)
+            return True
+        except ValueError:
             continue
-        if chemin not in resultats_par_fichier:
-            extrait = " ".join((contenu or "").split())[:220]
-            resultats_par_fichier[chemin] = extrait
-        if len(resultats_par_fichier) >= max_fichiers:
+    return False
+
+
+def extraire_texte_fichier_autonome(chemin_str: str, max_chars: int = 9000) -> str:
+    chemin = Path(chemin_str)
+    if not chemin.exists() or not chemin.is_file():
+        return ""
+    ext = chemin.suffix.lower()
+    if ext == ".pdf":
+        try:
+            from pypdf import PdfReader
+
+            reader = PdfReader(str(chemin))
+            morceaux = []
+            for idx, page in enumerate(reader.pages[:25], start=1):
+                t = (page.extract_text() or "").strip()
+                if t:
+                    morceaux.append(f"[Page {idx}] {t}")
+                if sum(len(m) for m in morceaux) >= max_chars:
+                    break
+            texte = "\n".join(morceaux)
+            if texte.strip():
+                return texte[:max_chars]
+        except Exception:
+            pass
+        try:
+            import fitz
+
+            doc = fitz.open(str(chemin))
+            morceaux = []
+            for idx in range(min(len(doc), 25)):
+                t = (doc[idx].get_text() or "").strip()
+                if t:
+                    morceaux.append(f"[Page {idx + 1}] {t}")
+                if sum(len(m) for m in morceaux) >= max_chars:
+                    break
+            doc.close()
+            texte = "\n".join(morceaux)
+            if texte.strip():
+                return texte[:max_chars]
+        except Exception:
+            pass
+        return "[PDF detecte mais extraction texte indisponible sans lecteur PDF Python installe.]"
+    try:
+        return chemin.read_text(encoding="utf-8", errors="replace")[:max_chars]
+    except Exception as exc:
+        return f"[Erreur lecture fichier : {exc}]"
+
+
+def trouver_fichiers_sur_pc(
+    conn_db: sqlite3.Connection,
+    requete: str,
+    dossiers_session: list[str] | None = None,
+    max_resultats: int = 8,
+) -> list[Path]:
+    mots = [
+        m.lower()
+        for m in re.findall(r"[\wÀ-ÿ]{3,}", requete or "")
+        if m.lower()
+        not in {
+            "trouve",
+            "cherche",
+            "ouvre",
+            "explique",
+            "approfondis",
+            "renomme",
+            "fichier",
+            "fichiers",
+            "document",
+            "documents",
+            "cours",
+            "avec",
+            "pour",
+            "dans",
+            "sur",
+            "mon",
+            "mes",
+            "le",
+            "la",
+            "les",
+            "des",
+            "une",
+            "qui",
+            "quoi",
+        }
+    ]
+    trouves: list[Path] = []
+    vus: set[str] = set()
+
+    try:
+        if mots:
+            clauses = []
+            params: list[str] = []
+            for mot in mots[:6]:
+                clauses.append("(chemin_fichier LIKE ? OR contenu LIKE ?)")
+                params.extend([f"%{mot}%", f"%{mot}%"])
+            rows = conn_db.execute(
+                "SELECT DISTINCT chemin_fichier FROM index_rag WHERE "
+                + " OR ".join(clauses)
+                + " LIMIT 30",
+                params,
+            ).fetchall()
+            for r in rows:
+                if r and r[0]:
+                    p_cand = Path(r[0])
+                    if p_cand.exists() and p_cand.is_file():
+                        cle = str(p_cand.resolve()).lower()
+                        if cle not in vus:
+                            vus.add(cle)
+                            trouves.append(p_cand.resolve())
+    except Exception:
+        pass
+
+    extensions_ok = {
+        ".pdf",
+        ".txt",
+        ".md",
+        ".csv",
+        ".py",
+        ".cpp",
+        ".c",
+        ".h",
+        ".sh",
+        ".json",
+        ".docx",
+    }
+    dossiers = dossiers_autorises_cloud(dossiers_session)
+    scores: list[tuple[int, Path]] = []
+
+    for base in dossiers:
+        for root, dirs, files in os.walk(base):
+            dirs[:] = [
+                d
+                for d in dirs
+                if d.lower()
+                not in {
+                    ".git",
+                    "__pycache__",
+                    "venv",
+                    ".venv",
+                    "node_modules",
+                    "appdata",
+                }
+            ]
+            for fname in files:
+                fp = Path(root) / fname
+                if fp.suffix.lower() not in extensions_ok:
+                    continue
+                nom_l = fname.lower()
+                chemin_l = str(fp).lower()
+                score = sum(1 for m in mots if m in nom_l or m in chemin_l)
+                if score > 0 or not mots:
+                    scores.append((score, fp.resolve()))
+
+    scores.sort(key=lambda item: item[0], reverse=True)
+    for _sc, fp in scores:
+        cle = str(fp).lower()
+        if cle not in vus:
+            vus.add(cle)
+            trouves.append(fp)
+        if len(trouves) >= max_resultats:
             break
-    return list(resultats_par_fichier.items())
+
+    return trouves[:max_resultats]
 
 
-def executer_outil_cloud(conn_db: sqlite3.Connection, nom_outil: str, argument: str = "") -> str:
+def renommer_fichier_securise(
+    ancien_chemin_str: str,
+    nouveau_nom_ou_chemin: str,
+    dossiers_session: list[str] | None = None,
+) -> str:
+    dossiers = dossiers_autorises_cloud(dossiers_session)
+    ancien = Path(ancien_chemin_str)
+    if not ancien.exists() or not ancien.is_file():
+        return f"Fichier introuvable : {ancien_chemin_str}"
+    if not chemin_dans_dossiers_autorises(ancien, dossiers):
+        return f"Action refusee : le fichier '{ancien.name}' est hors des dossiers autorises."
+
+    cible_brute = (nouveau_nom_ou_chemin or "").strip().strip("\"'")
+    if not cible_brute:
+        return "Nouveau nom de fichier invalide."
+
+    cible_path = Path(cible_brute)
+    if str(cible_path.parent) in {".", ""}:
+        nouveau = ancien.parent / cible_path.name
+    else:
+        nouveau = (
+            cible_path if cible_path.is_absolute() else (ancien.parent / cible_path)
+        )
+
+    if not nouveau.suffix and ancien.suffix:
+        nouveau = nouveau.with_suffix(ancien.suffix)
+
+    if not chemin_dans_dossiers_autorises(nouveau, dossiers):
+        return f"Action refusee : la destination '{nouveau}' est hors des dossiers autorises."
+
+    if nouveau.exists():
+        return f"Renommage annule : un fichier nomme '{nouveau.name}' existe deja."
+
+    try:
+        ancien.rename(nouveau)
+        return f"Fichier renomme avec succes : '{ancien.name}' -> '{nouveau.name}' ({nouveau})"
+    except Exception as exc:
+        return f"Erreur lors du renommage : {exc}"
+
+
+def rechercher_web_cloud(requete: str, max_resultats: int = 5) -> str:
+    """Recherche rapide via l'API instantanee DuckDuckGo en mode Cloud."""
+    requete = " ".join((requete or "").strip().split())
+    if not requete:
+        return "Aucune requete de recherche fournie."
+
+    url = (
+        "https://api.duckduckgo.com/"
+        f"?q={quote_plus(requete)}&format=json&no_html=1&skip_disambig=1"
+    )
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "HermesIA-Web/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        return f"Recherche web indisponible ({exc})."
+
+    lignes: list[str] = []
+    if data.get("AbstractText"):
+        titre = data.get("Heading") or "Resume"
+        lignes.append(f"- {titre} : {data['AbstractText']}")
+
+    for item in data.get("RelatedTopics", []):
+        if isinstance(item, dict) and item.get("Text"):
+            lignes.append(f"- {item['Text']}")
+        if len(lignes) >= max_resultats:
+            break
+
+    if not lignes:
+        return f"Aucun resultat concis trouve pour '{requete}'."
+
+    return "\n".join(lignes[:max_resultats])
+
+
+def executer_outil_cloud(
+    conn_db: sqlite3.Connection,
+    nom_outil: str,
+    argument: str = "",
+    dossiers_session: list[str] | None = None,
+) -> tuple[str, bool]:
     outil = (nom_outil or "").strip().lower()
     arg = (argument or "").strip()
 
     if outil == "nouvelle_conversation":
-        st.session_state.conv_id = None
-        st.session_state.forcer_nouvelle_conv = True
-        st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-        if "select_conv_recente" in st.session_state:
-            del st.session_state["select_conv_recente"]
-        return "Nouvelle conversation preparee."
+        return "Nouvelle conversation preparee.", True
 
     if outil == "memoriser_regle":
         if not arg:
-            return "Aucune regle fournie a memoriser."
+            return "Aucune regle fournie a memoriser.", False
         ok = enregistrer_memoire_regle(conn_db, arg, mode_origine="Cloud")
-        return f"Regle memorisee : {arg}" if ok else "Impossible d'enregistrer cette regle."
+        return (
+            f"Regle memorisee : {arg}"
+            if ok
+            else "Impossible d'enregistrer cette regle."
+        ), False
 
     if outil == "rechercher_fichier":
         if not arg:
-            return "Precise un mot-cle ou un nom de fichier a rechercher."
-        try:
-            docs = rechercher_documents_multi(conn_db, arg, max_fichiers=8)
-            if not docs:
-                return f"Aucun fichier indexe ne correspond a '{arg}'."
-            lignes_res = [f"Documents trouves ({len(docs)}) :"]
-            for chemin, extrait in docs:
-                if extrait:
-                    lignes_res.append(f"- {chemin} - extrait : {extrait}")
-                else:
-                    lignes_res.append(f"- {chemin}")
-            return "\n".join(lignes_res)
-        except Exception as exc:
-            return f"Erreur lors de la recherche : {exc}"
+            return "Precise un mot-cle ou un nom de fichier a rechercher.", False
+        fichiers = trouver_fichiers_sur_pc(
+            conn_db, arg, dossiers_session=dossiers_session, max_resultats=8
+        )
+        if not fichiers:
+            return f"Aucun fichier trouve sur le PC pour '{arg}'.", False
+        return "Fichiers trouves sur le PC :\n" + "\n".join(
+            f"- {str(f)}" for f in fichiers
+        ), False
+
+    if outil == "lire_fichier":
+        fichiers = trouver_fichiers_sur_pc(
+            conn_db, arg, dossiers_session=dossiers_session, max_resultats=3
+        )
+        if not fichiers:
+            return f"Aucun document trouve sur le PC pour : {arg}", False
+        cible = fichiers[0]
+        contenu = extraire_texte_fichier_autonome(str(cible), max_chars=8500)
+        autres = [str(f) for f in fichiers[1:]]
+        liste_autres = (
+            "\nAutres fichiers pertinents trouves :\n"
+            + "\n".join(f"- {a}" for a in autres)
+            if autres
+            else ""
+        )
+        return (
+            f"Fichier ouvert : {cible}\n\nContenu extrait :\n{contenu}{liste_autres}"
+        ), False
+
+    if outil == "renommer_fichier":
+        if "=>" in arg:
+            ancien_part, nouveau_part = arg.split("=>", 1)
+        elif "|" in arg:
+            ancien_part, nouveau_part = arg.split("|", 1)
+        else:
+            return (
+                "Precise le fichier actuel et le nouveau nom (ex. ancien_nom => nouveau_nom).",
+                False,
+            )
+        ancien_part = ancien_part.strip()
+        nouveau_part = nouveau_part.strip()
+        cand = Path(ancien_part)
+        if cand.exists() and cand.is_file():
+            cible_chemin = str(cand)
+        else:
+            matches = trouver_fichiers_sur_pc(
+                conn_db, ancien_part, dossiers_session=dossiers_session, max_resultats=1
+            )
+            if not matches:
+                return (
+                    f"Impossible de localiser le fichier correspondant a '{ancien_part}'.",
+                    False,
+                )
+            cible_chemin = str(matches[0])
+        return renommer_fichier_securise(
+            cible_chemin, nouveau_part, dossiers_session=dossiers_session
+        ), False
 
     if outil == "rechercher_web":
         if not arg:
-            return "Precise une requete a rechercher sur le web."
-        return f"Resultats web pour '{arg}' :\n{rechercher_web_cloud(arg, max_resultats=5)}"
+            return "Precise une requete a rechercher sur le web.", False
+        resultats = rechercher_web_cloud(arg, max_resultats=5)
+        return f"Resultats web pour '{arg}' :\n{resultats}", False
 
-    return f"Action non autorisee ou inconnue : {outil}"
+    return f"Action non autorisee ou inconnue : {outil}", False
 
 
-def analyser_et_executer_action_cloud(conn_db: sqlite3.Connection, texte_reponse: str) -> tuple[bool, str]:
-    # Attend une ligne commen?ant par ACTION: nom_outil | argument
+def analyser_et_executer_action_cloud(
+    conn_db: sqlite3.Connection,
+    texte_reponse: str,
+    dossiers_session: list[str] | None = None,
+) -> tuple[bool, str, bool]:
     for ligne in (texte_reponse or "").splitlines():
         s = ligne.strip()
         if s.upper().startswith("ACTION:"):
@@ -280,632 +456,49 @@ def analyser_et_executer_action_cloud(conn_db: sqlite3.Connection, texte_reponse
                 nom_outil, argument = contenu_action.split("|", 1)
             else:
                 nom_outil, argument = contenu_action, ""
-            resultat = executer_outil_cloud(conn_db, nom_outil, argument)
-            return True, resultat
-    return False, texte_reponse
+            resultat, reset_conv = executer_outil_cloud(
+                conn_db, nom_outil, argument, dossiers_session=dossiers_session
+            )
+            return True, resultat, reset_conv
+    return False, texte_reponse, False
 
 
-import re as _re_sec
+def lire_version_locale(dossier_app: str = "C:/AgentIA") -> dict:
+    p_ver = Path(dossier_app) / "version.json"
+    if not p_ver.exists():
+        return {"version": "1.0.0", "notes": "", "url_version": "", "url_base_raw": ""}
+    try:
+        return json.loads(p_ver.read_text(encoding="utf-8"))
+    except Exception:
+        return {"version": "1.0.0", "notes": "", "url_version": "", "url_base_raw": ""}
 
-def _nettoyer_erreur_api(msg: str) -> str:
-    return _re_sec.sub(r"([?&]key=)[^&\s]+", r"\1[MASQUEE]", str(msg))
 
-def generer_texte_cloud(prompt: str, api_key: str, modele: str = MODELE_CLOUD, image_pil=None) -> str:
-    cle = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
-    if not cle:
-        raise RuntimeError("Renseigne ta clé API Gemini dans le volet latéral pour utiliser le mode Cloud.")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent?key={cle}"
-    prefixe_cloud = f"Date et heure actuelles (WAT) : {obtenir_date_actuelle_wat()}.\n\n" +  PERSONA_HERMES + " (mode Cloud via Gemini.)\n\n"
-    prompt_cloud = prefixe_cloud + str(prompt)
-    parties_cloud = [{"text": prompt_cloud}]
-    if image_pil is not None:
-        buf_img = io.BytesIO()
-        img_rgb = image_pil.convert("RGB")
-        img_rgb.save(buf_img, format="JPEG", quality=88)
-        b64_img = base64.b64encode(buf_img.getvalue()).decode("ascii")
-        parties_cloud.append(
-            {
-                "inline_data": {
-                    "mime_type": "image/jpeg",
-                    "data": b64_img,
-                }
+def _tuple_version(v_str: str) -> tuple[int, ...]:
+    morceaux = []
+    for part in str(v_str or "0").strip().split("."):
+        chiffres = "".join(c for c in part if c.isdigit())
+        morceaux.append(int(chiffres) if chiffres else 0)
+    return tuple(morceaux)
+
+
+def verifier_mise_a_jour_cloud(dossier_app: str = "C:/AgentIA", timeout_sec: float = 3.0) -> dict | None:
+    """Verifie uniquement en mode Cloud si une version plus recente est publiee."""
+    local_info = lire_version_locale(dossier_app)
+    url_ver = (local_info.get("url_version") or "").strip()
+    if not url_ver or "TON_UTILISATEUR" in url_ver:
+        return None
+    try:
+        req = urllib.request.Request(url_ver, headers={"User-Agent": "HermesIA-Updater"})
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            distant = json.loads(resp.read().decode("utf-8"))
+        v_loc = str(local_info.get("version", "1.0.0"))
+        v_dist = str(distant.get("version", v_loc))
+        if _tuple_version(v_dist) > _tuple_version(v_loc):
+            return {
+                "version_locale": v_loc,
+                "version_distante": v_dist,
+                "notes": str(distant.get("notes", "")),
             }
-        )
-    payload = {"contents": [{"parts": parties_cloud}]}
-    r = requests.post(url, json=payload, timeout=120)
-    r.raise_for_status()
-    data = r.json()
-    candidats = data.get("candidates", [])
-    if candidats:
-        parts = candidats[0].get("content", {}).get("parts", [])
-        if parts and "text" in parts[0]:
-            return str(parts[0]["text"]).strip()
-    return ""
-
-
-def lire_presse_papier_windows() -> str:
-    try:
-        import tkinter as tk
-        root = tk.Tk()
-        root.withdraw()
-        contenu = root.clipboard_get()
-        root.destroy()
-        return str(contenu or "").strip()
-    except Exception:
-        return ""
-
-
-def verifier_et_formater_reponse_pdf(reponse: str, texte_source: str, pages_valides: list[int] | None = None) -> str:
-    pages_citees = [int(x) for x in re.findall(r"(?i)\bpage\s*(\d+)\b", reponse)]
-    pages_ok = True
-    if pages_valides and pages_citees:
-        pages_ok = all(pg in pages_valides for pg in pages_citees)
-
-    mots_rep = {
-        m.lower()
-        for m in re.findall(r"[A-Za-zÀ-ÿ]{5,}", reponse)
-        if m.lower() not in {"document", "extrait", "résumé", "réponse", "selon", "texte", "pages", "source"}
-    }
-    source_lower = (texte_source or "").lower()
-    if mots_rep and source_lower:
-        taux_ancrage = sum(1 for m in mots_rep if m in source_lower) / len(mots_rep)
-    else:
-        taux_ancrage = 0.0
-
-    if not pages_citees:
-        pages_info = f"Pages consultées : {', '.join(str(p) for p in pages_valides[:5])}" if pages_valides else "Référence documentaire générale"
-        reponse_formatee = f"{reponse}\n\n> {pages_info}"
-    else:
-        reponse_formatee = reponse
-
-    if pages_ok and taux_ancrage >= 0.35 and pages_citees:
-        badge = "Confiance : Haute (ancrage vérifié et pages citées)"
-    elif taux_ancrage >= 0.15 or pages_ok:
-        badge = "Confiance : Moyenne (vérification partielle dans l'extrait)"
-    else:
-        badge = "Confiance : Faible (peu de termes retrouvés directement dans l'extrait)"
-
-    return f"{reponse_formatee}\n\n`{badge}`"
-
-
-def construire_historique(messages, max_msgs=6, max_chars=1600):
-    prec = [m for m in messages[:-1] if m.get("content") and m.get("content") != MESSAGE_ACCUEIL]
-    lignes = []
-    for m in prec[-max_msgs:]:
-        est_user = m.get("role") == "user"
-        txt = " ".join(str(m["content"]).split())
-        txt = txt[:260] if est_user else txt[:380]
-        lignes.append(("Utilisateur : " if est_user else "Assistant : ") + txt)
-    return chr(10).join(lignes)[-max_chars:]
-
-
-def init_db(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    conn = sqlite3.connect(str(db_path), check_same_thread=False)
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS chunks_pdf (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            fichier_nom TEXT NOT NULL,
-            page INTEGER NOT NULL,
-            contenu TEXT NOT NULL,
-            embedding_json TEXT NOT NULL
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS journal_actions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            action TEXT NOT NULL,
-            source_path TEXT,
-            dest_path TEXT,
-            meta_json TEXT
-        )
-        """
-    )
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS conversations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            titre TEXT NOT NULL,
-            messages_json TEXT NOT NULL,
-            date_maj TEXT NOT NULL
-        )
-        """
-    )
-    conn.commit()
-    return conn
-
-
-def sauvegarder_conversation(conn: sqlite3.Connection, conv_id: int | None, messages: list[dict]) -> int:
-    user_msgs = [m["content"].strip() for m in messages if m.get("role") == "user" and m.get("content", "").strip()]
-    if not user_msgs:
-        return conv_id or 0
-    titre = user_msgs[0][:48] + ("..." if len(user_msgs[0]) > 48 else "")
-    maintenant = datetime.now().isoformat(timespec="seconds")
-    payload = json.dumps(messages, ensure_ascii=False)
-
-    if conv_id:
-        conn.execute(
-            "UPDATE conversations SET titre = ?, messages_json = ?, date_maj = ? WHERE id = ?",
-            (titre, payload, maintenant, conv_id),
-        )
-        conn.commit()
-        return conv_id
-    cur = conn.execute(
-        "INSERT INTO conversations (titre, messages_json, date_maj) VALUES (?, ?, ?)",
-        (titre, payload, maintenant),
-    )
-    conn.commit()
-    return int(cur.lastrowid)
-
-
-def lister_conversations(conn: sqlite3.Connection, limite: int = 15) -> list[tuple[int, str, str]]:
-    return conn.execute(
-        "SELECT id, titre, date_maj FROM conversations ORDER BY id DESC LIMIT ?",
-        (limite,),
-    ).fetchall()
-
-
-def supprimer_conversation(conn: sqlite3.Connection, conv_id: int) -> None:
-    if not conv_id:
-        return
-    conn.execute("DELETE FROM conversations WHERE id = ?", (conv_id,))
-    conn.commit()
-
-
-def effacer_toutes_conversations(conn: sqlite3.Connection) -> None:
-    conn.execute("DELETE FROM conversations")
-    conn.commit()
-
-
-def charger_conversation_par_id(conn: sqlite3.Connection, conv_id: int) -> list[dict] | None:
-    row = conn.execute("SELECT messages_json FROM conversations WHERE id = ?", (conv_id,)).fetchone()
-    if not row:
-        return None
-    try:
-        data = json.loads(row[0])
-        return data if isinstance(data, list) and data else None
     except Exception:
         return None
-
-
-def dossiers_surveilles() -> list[Path]:
-    dossiers = []
-    for nom in ["Documents", "Desktop", "Pictures", "Downloads"]:
-        p_od = Path.home() / "OneDrive" / nom
-        p_std = Path.home() / nom
-        if p_od.exists():
-            dossiers.append(p_od)
-        elif p_std.exists():
-            dossiers.append(p_std)
-    return dossiers
-
-
-def scanner_fichiers_rapide(max_items: int = 12000) -> list[str]:
-    resultats = []
-    for base in dossiers_surveilles():
-        try:
-            for root, _, files in os.walk(base):
-                for fname in files:
-                    resultats.append(os.path.join(root, fname))
-                    if len(resultats) >= max_items:
-                        return resultats
-        except OSError:
-            continue
-    return resultats
-
-
-def ouvrir_fichier_systeme(chemin: str) -> None:
-    import os
-    if os.environ.get("STREAMLIT_SERVER_HEADLESS") == "true" and not os.environ.get("OLLAMA_LOCAL_FORCE"):
-        raise RuntimeError("Ouverture directe d'un fichier local indisponible sur le serveur web.")
-    p = Path(chemin)
-    if not p.exists():
-        raise FileNotFoundError(f"Fichier introuvable : {p.name}")
-    os.startfile(str(p))
-
-
-def extraire_texte_pdf_pages(chemin_pdf: str, page_debut: int = 1, page_fin: int = 15, max_chars: int = 24000) -> list[tuple[int, str]]:
-    try:
-        from pypdf import PdfReader
-    except ImportError:
-        try:
-            from PyPDF2 import PdfReader
-        except ImportError as exc:
-            raise RuntimeError("Installez pypdf (pip install pypdf) pour lire les PDF.") from exc
-
-    reader = PdfReader(chemin_pdf)
-    total = len(reader.pages)
-    debut = max(1, min(page_debut, total)) if total > 0 else 1
-    fin = max(debut, min(page_fin, total)) if total > 0 else 1
-
-    pages_extraites = []
-    cumul = 0
-    for num_page in range(debut, fin + 1):
-        txt_page = (reader.pages[num_page - 1].extract_text() or "").strip()
-        if txt_page:
-            reste = max_chars - cumul
-            if reste <= 0:
-                break
-            extrait = txt_page[:reste]
-            pages_extraites.append((num_page, extrait))
-            cumul += len(extrait)
-    return pages_extraites
-
-
-def construire_contexte_rapide_pdf(chemin_pdf: str, page_debut: int, page_fin: int, max_chars: int) -> tuple[str, list[int]]:
-    try:
-        pages = extraire_texte_pdf_pages(chemin_pdf, int(page_debut), int(page_fin), int(max_chars))
-        if not pages:
-            return "", []
-        nums = [pg for pg, _ in pages]
-        return "\n\n".join(f"[Page {pg}] {tx}" for pg, tx in pages), nums
-    except Exception:
-        return "", []
-
-
-def indexer_pdf_sqlite(conn: sqlite3.Connection, chemin_pdf: str, page_debut: int, page_fin: int) -> int:
-    nom_pdf = Path(chemin_pdf).name
-    pages = extraire_texte_pdf_pages(chemin_pdf, page_debut, page_fin, max_chars=80000)
-    conn.execute("DELETE FROM chunks_pdf WHERE fichier_nom = ?", (nom_pdf,))
-    ajoutes = 0
-    for num_page, texte in pages:
-        morceaux = [texte[i : i + 900] for i in range(0, len(texte), 750)]
-        for morceau in morceaux:
-            morceau_clean = morceau.strip()
-            if len(morceau_clean) < 25:
-                continue
-            emb = obtenir_embedding_local(morceau_clean)
-            conn.execute(
-                "INSERT INTO chunks_pdf (fichier_nom, page, contenu, embedding_json) VALUES (?, ?, ?, ?)",
-                (nom_pdf, num_page, morceau_clean, json.dumps(emb.tolist())),
-            )
-            ajoutes += 1
-    conn.commit()
-    return ajoutes
-
-
-st.set_page_config(page_icon="hermes.ico", 
-    page_title="Hermes IA",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-st.markdown("""
-<style>
-/* HERMES_FUSION_MP */
-[data-testid="stApp"],
-[data-testid="stAppViewContainer"],
-section.main,
-[data-testid="stAppViewContainer"] > .main {
-    background:
-        radial-gradient(ellipse 40% 70% at 0% 50%, rgba(56, 189, 248, 0.22), rgba(16, 185, 129, 0.10) 45%, transparent 75%),
-        radial-gradient(ellipse 40% 70% at 100% 50%, rgba(129, 140, 248, 0.22), rgba(45, 212, 191, 0.10) 45%, transparent 75%),
-        #0e1117 !important;
-}
-[data-testid="stHeader"] {
-    background: transparent !important;
-}
-.block-container,
-section.main .block-container,
-[data-testid="stMainBlockContainer"] {
-    padding-bottom: 11rem !important;
-}
-[data-testid="stBottom"],
-[data-testid="stBottom"] > div,
-[data-testid="stChatInput"],
-.stChatInput {
-    position: fixed !important;
-    bottom: 1.1rem !important;
-    left: 17.5rem !important;
-    right: 1.5rem !important;
-    width: auto !important;
-    max-width: 920px !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    transform: none !important;
-    z-index: 9999 !important;
-    background: transparent !important;
-}
-[data-testid="stChatInput"] > div,
-.stChatInput > div {
-    background-color: #161b22 !important;
-    border: 1px solid rgba(255, 255, 255, 0.18) !important;
-    border-radius: 16px !important;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65) !important;
-}
-@media (max-width: 900px) {
-    [data-testid="stBottom"],
-    [data-testid="stBottom"] > div,
-    [data-testid="stChatInput"],
-    .stChatInput {
-        left: 1rem !important;
-        right: 1rem !important;
-        bottom: 0.9rem !important;
-    }
-}
-</style>
-""", unsafe_allow_html=True)
-
-
-
-st.markdown("""
-<style>
-    /* HERMES_CHAT_INPUT_FIXE */
-    .block-container,
-    section.main .block-container,
-    [data-testid="stMainBlockContainer"] {
-        padding-bottom: 11rem !important;
-    }
-    [data-testid="stBottom"],
-    [data-testid="stBottom"] > div,
-    [data-testid="stChatInput"],
-    .stChatInput {
-        position: fixed !important;
-        bottom: 1.1rem !important;
-        left: 16.5rem !important;
-        right: 1.5rem !important;
-        width: auto !important;
-        max-width: 920px !important;
-        margin-left: auto !important;
-        margin-right: auto !important;
-        transform: none !important;
-        z-index: 9999 !important;
-        background: transparent !important;
-    }
-    [data-testid="stChatInput"] > div,
-    .stChatInput > div {
-        background-color: #161b22 !important;
-        border: 1px solid rgba(255, 255, 255, 0.16) !important;
-        border-radius: 16px !important;
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65) !important;
-    }
-    @media (max-width: 900px) {
-        [data-testid="stBottom"],
-        [data-testid="stBottom"] > div,
-        [data-testid="stChatInput"],
-        .stChatInput {
-            left: 1rem !important;
-            right: 1rem !important;
-            bottom: 0.9rem !important;
-        }
-    }
-</style>
-""", unsafe_allow_html=True)
-
-
-st.markdown('''
-<style>
-    /* HERMES_STYLE_LEGER */
-    .block-container {
-        max-width: 960px;
-        padding-top: 1.5rem;
-        padding-bottom: 3.5rem;
-    }
-    [data-testid="stSidebar"] {
-        background-color: #11151c;
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    [data-testid="stChatMessage"] {
-        background-color: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.07);
-        border-radius: 16px;
-        padding: 0.7rem 1rem;
-        margin-bottom: 0.75rem;
-    }
-    [data-testid="stChatInput"] textarea {
-        border-radius: 14px !important;
-    }
-    .stButton > button, .stDownloadButton > button {
-        border-radius: 10px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background-color: rgba(255, 255, 255, 0.03);
-    }
-    .stButton > button:hover, .stDownloadButton > button:hover {
-        border-color: rgba(138, 180, 248, 0.65);
-        background-color: rgba(138, 180, 248, 0.08);
-    }
-    .stTextInput input, .stTextArea textarea {
-        border-radius: 10px;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-    }
-    button[data-baseweb="tab"] {
-        border-radius: 8px 8px 0 0;
-        padding-left: 14px;
-        padding-right: 14px;
-    }
-</style>
-''', unsafe_allow_html=True)
-
-
-st.markdown(
-    """
-    <style>
-    .block-container { padding-top: 1.4rem; padding-bottom: 2rem; }
-    section[data-testid="stSidebar"] {
-        background-color: #151922;
-        border-right: 1px solid rgba(255, 255, 255, 0.06);
-    }
-    .hermes-header {
-        background: #151922;
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        border-radius: 10px;
-        padding: 1.1rem 1.3rem;
-        margin-bottom: 1rem;
-    }
-    .hermes-header h1 {
-        font-size: 1.5rem;
-        margin: 0 0 0.3rem 0;
-        color: #F0F6FC;
-    }
-    .hermes-header p {
-        margin: 0;
-        color: #8B949E;
-        font-size: 1rem;
-    }
-    .stButton > button[kind="primary"] {
-        background-color: #238636;
-        border-color: #238636;
-        color: white;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-conn_db = init_db(DB_PATH)
-cfg_utilisateur = charger_config()
-
-if "conv_id" not in st.session_state:
-    st.session_state.conv_id = None
-if "forcer_nouvelle_conv" not in st.session_state:
-    st.session_state.forcer_nouvelle_conv = False
-
-if "messages" not in st.session_state:
-    historique_init = lister_conversations(conn_db, limite=1)
-    if historique_init:
-        dernier_id, _, _ = historique_init[0]
-        msgs_charges = charger_conversation_par_id(conn_db, dernier_id)
-        if msgs_charges:
-            st.session_state.conv_id = dernier_id
-            st.session_state.messages = msgs_charges
-        else:
-            st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-    else:
-        st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-
-if "resumes_session" not in st.session_state:
-    st.session_state.resumes_session = {}
-
-if "scan_token" not in st.session_state:
-    st.session_state.scan_token = 0
-
-
-@st.cache_data(show_spinner=False)
-def charger_index_fichiers(token: int) -> list[str]:
-    return scanner_fichiers_rapide()
-
-
-fichiers_trouves = charger_index_fichiers(st.session_state.scan_token)
-mapping_noms: dict[str, str] = {}
-for chemin_str in fichiers_trouves:
-    nom_f = Path(chemin_str).name
-    if nom_f not in mapping_noms:
-        mapping_noms[nom_f] = chemin_str
-
-noms_disponibles = sorted(mapping_noms.keys())
-pdfs_disponibles = [n for n in noms_disponibles if Path(n).suffix.lower() == ".pdf"]
-photos_disponibles = [n for n in noms_disponibles if Path(n).suffix.lower() in EXTENSIONS_IMG]
-
-with st.sidebar:
-    st.markdown(f"## Hermes IA `v{APP_VERSION}`")
-    st.caption("Assistant local pour ton PC")
-
-    if st.button("Nouvelle conversation", use_container_width=True):
-        st.session_state.conv_id = None
-        st.session_state.forcer_nouvelle_conv = True
-        st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-        if "select_conv_recente" in st.session_state:
-            del st.session_state["select_conv_recente"]
-        st.rerun()
-    convs_dispo = lister_conversations(conn_db, limite=12)
-    if convs_dispo:
-        options_conv = {f"{titre} ({maj[:10]})": cid for cid, titre, maj in convs_dispo}
-        labels_conv = list(options_conv.keys())
-        index_courant = 0
-        for idx, cid in enumerate(options_conv.values()):
-            if cid == st.session_state.conv_id:
-                index_courant = idx
-                break
-        choix_conv = st.selectbox("Conversations récentes", labels_conv, index=index_courant)
-        cid_choisi = options_conv[choix_conv]
-        if not st.session_state.get('forcer_nouvelle_conv') and cid_choisi != st.session_state.conv_id:
-            msgs_c = charger_conversation_par_id(conn_db, cid_choisi)
-            if msgs_c:
-                st.session_state.conv_id = cid_choisi
-                st.session_state.messages = msgs_c
-                st.rerun()
-        col_suppr1, col_suppr2 = st.columns(2)
-        with col_suppr1:
-            if st.button("Effacer conv.", use_container_width=True, key="btn_suppr_conv_courante"):
-                cible_suppr = st.session_state.conv_id or cid_choisi
-                if cible_suppr:
-                    supprimer_conversation(conn_db, int(cible_suppr))
-                st.session_state.conv_id = None
-                st.session_state.forcer_nouvelle_conv = True
-                st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-                if "select_conv_recente" in st.session_state:
-                    del st.session_state["select_conv_recente"]
-                st.rerun()
-        with col_suppr2:
-            if st.button("Tout effacer", use_container_width=True, key="btn_suppr_toutes_convs"):
-                st.session_state["confirmer_effacer_tout"] = True
-
-        if st.session_state.get("confirmer_effacer_tout"):
-            st.warning("Supprimer définitivement toutes les conversations ?")
-            c_ok, c_no = st.columns(2)
-            with c_ok:
-                if st.button("Confirmer", use_container_width=True, type="primary", key="btn_conf_tout"):
-                    effacer_toutes_conversations(conn_db)
-                    st.session_state["confirmer_effacer_tout"] = False
-                    st.session_state.conv_id = None
-                    st.session_state.forcer_nouvelle_conv = True
-                    st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-                    if "select_conv_recente" in st.session_state:
-                        del st.session_state["select_conv_recente"]
-                    st.rerun()
-            with c_no:
-                if st.button("Annuler", use_container_width=True, key="btn_annul_tout"):
-                    st.session_state["confirmer_effacer_tout"] = False
-                    st.rerun()
-
-    st.divider()
-
-    mode_choisi = st.radio(
-        "Mode de fonctionnement",
-        ["Cloud (Consentement requis)", "Local (Hors ligne - Ollama)"],
-    )
-    utiliser_cloud = mode_choisi.startswith("Cloud")
-    autoriser_cloud = True
-    cle_api_saisie = cfg_utilisateur.get("gemini_api_key", os.environ.get("GEMINI_API_KEY", ""))
-
-    if utiliser_cloud:
-        autoriser_cloud = st.checkbox("Autoriser l'envoi du texte extrait vers le Cloud", value=True)
-        nouvelle_cle = st.text_input(
-            "Clé API Gemini personnelle",
-            value=cle_api_saisie,
-            type="password",
-            placeholder="AIza...",
-        )
-        if nouvelle_cle != cle_api_saisie:
-            cfg_utilisateur["gemini_api_key"] = nouvelle_cle.strip()
-            sauvegarder_config(cfg_utilisateur)
-            cle_api_saisie = nouvelle_cle.strip()
-
-    autoriser_actions = st.checkbox("Autoriser les actions sur les fichiers", value=True)
-
-    st.divider()
-    with st.expander("Accès actif et dossiers", expanded=False):
-        st.caption(f"Périmètre actif ({len(fichiers_trouves)} fichiers)")
-        for d in dossiers_surveilles():
-            libelle = (
-                "Bureau"
-                if d.name.lower() == "desktop"
-                else (
-                    "Images"
-                    if d.name.lower() == "pictures"
-                    else ("Téléchargements" if d.name.lower() == "downloads" else d.name)
-                )
-            )
-            st.write(f"- {libelle}")
-
-    if st.button("Actualiser l'index", use_container_width=True):
-        st.session_state.scan_token += 1
-        charger_index_fichiers.clear()
-        st.rerun()
-
-    if not utiliser_cloud and st.button("Libérer mémoire Ollama", use_container_width=True):
-        try:
-            st.success(liberer_memoire_ollama(MODELE_LOCAL))
-        except Exception as exc:
-            st.error(str(exc))
+    return None
