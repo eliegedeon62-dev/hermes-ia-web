@@ -6,6 +6,26 @@ def obtenir_date_actuelle_wat() -> str:
 import os
 import streamlit as st
 
+def _to_clean_str(val):
+    if val is None:
+        return ""
+    if isinstance(val, str):
+        return val.strip()
+    if isinstance(val, list):
+        parts = []
+        for x in val:
+            if isinstance(x, str):
+                parts.append(x)
+            elif isinstance(x, dict):
+                parts.append(str(x.get("text") or x.get("content") or x))
+            else:
+                parts.append(str(x))
+        return "\n".join(item for item in parts if item).strip()
+    if isinstance(val, dict):
+        return str(val.get("text") or val.get("content") or val).strip()
+    return str(val).strip()
+
+
 def _normaliser_texte_reponse(val):
     if val is None:
         return ""
@@ -1022,6 +1042,8 @@ if prompt:
         reponse = "Je suis prêt. Comment puis-je t'aider ?"
     if "reponse" in locals():
         reponse = _normaliser_texte_reponse(reponse) or "Je suis prêt. Comment puis-je t'aider ?"
+    if "reponse" in locals():
+        reponse = _to_clean_str(reponse) or "Bonjour ! Comment puis-je t'aider ?"
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
@@ -1116,6 +1138,8 @@ def _rendre_interface_pc_web():
 
 
 
+
+
 _rendre_interface_pc_web()
 
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
@@ -1150,4 +1174,3 @@ if "generer_texte_cloud" in globals() and not getattr(generer_texte_cloud, "_her
             return f"Erreur Cloud : {exc}"
         return _texte_depuis_resultat(out) or "Bonjour ! Comment puis-je t'aider ?"
     generer_texte_cloud._hermes_wrapped = True
-
