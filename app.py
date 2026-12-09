@@ -1001,7 +1001,33 @@ def _rendre_interface_pc_web():
             )
             if fichiers_autorises:
                 st.session_state["_hermes_docs_autorises"] = [f.name for f in fichiers_autorises]
-                st.success(f"{len(fichiers_autorises)} document(s) autorisé(s) pour cette session : " + ", ".join(f.name for f in fichiers_autorises))
+                extraits = []
+                for f in fichiers_autorises:
+                    nom = f.name
+                    raw = f.getvalue()
+                    texte = ""
+                    if nom.lower().endswith(".pdf"):
+                        try:
+                            import io
+                            try:
+                                from pypdf import PdfReader
+                            except ImportError:
+                                from PyPDF2 import PdfReader
+                            reader = PdfReader(io.BytesIO(raw))
+                            pages_txt = [page.extract_text() or "" for page in reader.pages[:15]]
+                            texte = "\n".join(pages_txt).strip()
+                        except Exception as e:
+                            texte = f"[Lecture PDF indisponible : {e}]"
+                    else:
+                        texte = raw.decode("utf-8", errors="replace").strip()
+                    if texte:
+                        extraits.append(f"--- Document autorisé : {nom} ---\n{texte[:4000]}")
+                    else:
+                        extraits.append(f"--- Document autorisé : {nom} ---\n[Aucun texte extractible]")
+                st.session_state["_hermes_contexte_docs"] = "\n\n".join(extraits)
+                st.success(f"{len(fichiers_autorises)} document(s) autorisé(s) et lus pour cette session : " + ", ".join(f.name for f in fichiers_autorises))
+                with st.expander("Aperçu du texte lu par Hermès"):
+                    st.text_area("Contenu extrait", value=st.session_state["_hermes_contexte_docs"], height=180, key="_pc_apercu_docs_lus")
     with t3:
         st.info("Module Organisation et photos prêt.")
     with t4:
