@@ -909,3 +909,43 @@ with st.sidebar:
             st.success(liberer_memoire_ollama(MODELE_LOCAL))
         except Exception as exc:
             st.error(str(exc))
+
+st.title("Hermes IA")
+st.caption("Recherche web en temps réel et assistant Cloud")
+
+for msg in st.session_state.get("messages", []):
+    with st.chat_message(msg.get("role", "user")):
+        st.markdown(msg.get("content", ""))
+
+prompt = st.chat_input("Écris ton message ou ta question...")
+if prompt:
+    st.session_state.setdefault("messages", [])
+    st.session_state["messages"].append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    cle_active = (cle_api_saisie or _cle_api_serveur()).strip() if utiliser_cloud else ""
+    if utiliser_cloud and not cle_active:
+        reponse = "Ajoute une clé API Gemini (dans la barre latérale ou dans les Secrets Streamlit) pour discuter en mode Cloud."
+    else:
+        try:
+            historique_avant = st.session_state["messages"][:-1]
+            reponse = analyser_et_executer_action_cloud(
+                prompt,
+                historique=historique_avant,
+                cle_api=cle_active,
+                autoriser_cloud=autoriser_cloud,
+                autoriser_actions=autoriser_actions,
+                conn_db=conn_db,
+            )
+        except Exception as exc:
+            reponse = f"Erreur lors du traitement : {exc}"
+
+    st.session_state["messages"].append({"role": "assistant", "content": reponse})
+    with st.chat_message("assistant"):
+        st.markdown(reponse)
+    if st.session_state.get("conv_id") and conn_db is not None:
+        try:
+            sauvegarder_conversation(conn_db, st.session_state["conv_id"], st.session_state["messages"])
+        except Exception:
+            pass
