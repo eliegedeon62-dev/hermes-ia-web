@@ -924,6 +924,8 @@ with st.sidebar:
 st.title("Hermes IA")
 st.caption("Recherche web en temps réel et assistant Cloud")
 
+_rendre_interface_pc_web()
+
 for msg in st.session_state.get("messages", []):
     with st.chat_message(msg.get("role", "user")):
         st.markdown(msg.get("content", ""))
@@ -971,7 +973,12 @@ if prompt:
             reponse = f"Erreur lors du traitement : {exc}"
 
     if "reponse" not in locals() or not reponse:
-        reponse = locals().get("reponse_ia") or locals().get("texte_reponse") or locals().get("reply") or "Je suis prêt. Comment puis-je t’aider ?"
+        reponse = locals().get("reponse_ia") or locals().get("texte_reponse") or locals().get("reply")
+    if not reponse and "generer_texte_cloud" in globals():
+        _q = locals().get("prompt") or locals().get("question") or locals().get("message_utilisateur") or ""
+        reponse = generer_texte_cloud(_q) if _q else "Je suis prêt. Comment puis-je t’aider ?"
+    if not reponse:
+        reponse = "Je suis prêt. Comment puis-je t’aider ?"
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
@@ -1066,4 +1073,3 @@ def _rendre_interface_pc_web():
 
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
     globals()["_HERMES_PC_UI_CALLED"] = True
-    _rendre_interface_pc_web()
