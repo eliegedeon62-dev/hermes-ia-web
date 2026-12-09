@@ -967,7 +967,7 @@ def _rendre_interface_pc_web():
     _is_cloud = bool(os.environ.get("STREAMLIT_SERVER_HEADLESS"))
     st.sidebar.markdown("## Hermes IA v1.0")
     st.sidebar.caption("Assistant Cloud & PC")
-    if st.sidebar.button("Nouvelle conversation", use_container_width=True):
+    if st.sidebar.button("Nouvelle conversation", use_container_width=True, key="_pc_btn_nouvelle_conv"):
         st.session_state.clear()
         st.rerun()
     _mode = st.sidebar.radio("Mode de fonctionnement", ["Cloud (Consentement requis)", "Local (Hors ligne - Ollama)"], index=0 if _is_cloud else 1, key="_pc_ui_1")
