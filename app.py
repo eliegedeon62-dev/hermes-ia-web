@@ -1037,39 +1037,12 @@ if prompt:
             reponse = f"Erreur lors du traitement : {exc}"
 
     if "reponse" not in locals() or not reponse:
-        reponse = locals().get("reponse_ia") or locals().get("texte_reponse") or locals().get("reply")
-    if not reponse and "generer_texte_cloud" in globals():
-        _q = locals().get("prompt") or locals().get("question") or locals().get("message_utilisateur") or ""
-        if _q:
-            try:
-                reponse = generer_texte_cloud(_q)
-            except TypeError:
-                try:
-                    reponse = generer_texte_cloud(_q, st.session_state.get("messages", []))
-                except Exception as _err:
-                    reponse = _format_reponse_cloud(locals().get("reponse"))
-            except Exception as _err:
-                reponse = _format_reponse_cloud(locals().get("reponse"))
-        else:
-            reponse = "Je suis prêt. Comment puis-je t'aider ?"
-        try:
-            reponse = generer_texte_cloud(_q)
-        except TypeError:
-            try:
-                reponse = generer_texte_cloud(_q, st.session_state.get("messages", []))
-            except Exception as _err:
-                reponse = _format_reponse_cloud(locals().get("reponse"))
-        except Exception as _err:
-            reponse = _format_reponse_cloud(locals().get("reponse"))
-    else:
-        reponse = "Je suis prêt. Comment puis-je t'aider ?"
-    if not reponse:
-        reponse = "Je suis prêt. Comment puis-je t'aider ?"
-    if "reponse" in locals():
-        reponse = _normaliser_texte_reponse(reponse) or "Je suis prêt. Comment puis-je t'aider ?"
-    if "reponse" in locals():
-        reponse = _to_clean_str(reponse) or "Réponse vide reçue du modèle Cloud."
-    reponse = _format_reponse_cloud(reponse) if "reponse" in locals() else "Bonjour ! Comment puis-je t'aider ?"
+            if "reponse" not in locals() or not reponse:
+                reponse = "Je suis prêt. Comment puis-je t'aider ?"
+            elif "_format_reponse_cloud" in globals():
+                reponse = _format_reponse_cloud(reponse)
+            else:
+                reponse = str(reponse)
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
     with st.chat_message("assistant"):
         st.markdown(reponse)
