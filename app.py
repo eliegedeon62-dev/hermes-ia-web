@@ -1044,6 +1044,15 @@ if prompt:
             reponse = _format_reponse_cloud(reponse)
         else:
             reponse = str(reponse)
+    if "reponse" not in locals() or not reponse:
+        if "texte_brut" in locals() and texte_brut:
+            reponse = _format_reponse_cloud(texte_brut) if "_format_reponse_cloud" in globals() else str(texte_brut)
+        else:
+            reponse = "Réponse indisponible : vérifie la clé API Gemini ou les logs."
+    elif "_format_reponse_cloud" in globals():
+        reponse = _format_reponse_cloud(reponse)
+    else:
+        reponse = str(reponse)
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
 # [HERMES_PC_UI_SYNC]
 def _rendre_interface_pc_web():
