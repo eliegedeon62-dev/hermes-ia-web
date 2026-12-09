@@ -1115,6 +1115,39 @@ def _rendre_interface_pc_web():
         st.json({"environnement": "Cloud" if _is_cloud else "Local", "createur": "OKOSSI Elie Gedeon"})
 
 
+
 _rendre_interface_pc_web()
+
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
     globals()["_HERMES_PC_UI_CALLED"] = True
+
+
+def _texte_depuis_resultat(res):
+    if res is None:
+        return ""
+    if isinstance(res, str):
+        return res
+    if isinstance(res, list):
+        parts = []
+        for el in res:
+            if isinstance(el, str):
+                parts.append(el)
+            elif isinstance(el, dict):
+                parts.append(str(el.get("text") or el.get("content") or el))
+            else:
+                parts.append(str(el))
+        return "\n".join(x for x in parts if x).strip()
+    if isinstance(res, dict):
+        return str(res.get("text") or res.get("content") or res).strip()
+    return str(res).strip()
+
+if "generer_texte_cloud" in globals() and not getattr(generer_texte_cloud, "_hermes_wrapped", False):
+    _orig_gen_cloud = generer_texte_cloud
+    def generer_texte_cloud(*args, **kwargs):
+        try:
+            out = _orig_gen_cloud(*args, **kwargs)
+        except Exception as exc:
+            return f"Erreur Cloud : {exc}"
+        return _texte_depuis_resultat(out) or "Bonjour ! Comment puis-je t'aider ?"
+    generer_texte_cloud._hermes_wrapped = True
+
