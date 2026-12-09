@@ -6,6 +6,19 @@ def obtenir_date_actuelle_wat() -> str:
 import os
 import streamlit as st
 
+CODE_ACCES_AMIS = "HERMES2026"
+if CODE_ACCES_AMIS and not st.session_state.get("_ok_code"):
+    st.title("Hermes IA - Acces invite")
+    c = st.text_input("Code d acces :", type="password")
+    if st.button("Entrer"):
+        if c.strip() == CODE_ACCES_AMIS:
+            st.session_state["_ok_code"] = True
+            st.rerun()
+        else:
+            st.error("Code incorrect")
+    st.stop()
+
+
 def _cle_api_serveur() -> str:
     try:
         if "GEMINI_API_KEY" in st.secrets:
