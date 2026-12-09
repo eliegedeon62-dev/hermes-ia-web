@@ -994,10 +994,6 @@ st.title("Hermes IA")
 st.caption("Recherche web en temps réel et assistant Cloud")
 
 
-for msg in st.session_state.get("messages", []):
-    with st.chat_message(msg.get("role", "user")):
-        st.markdown(msg.get("content", ""))
-
 prompt = st.chat_input("Écris ton message ou ta question...")
 if prompt:
     st.session_state.setdefault("messages", [])
@@ -1173,6 +1169,12 @@ def _rendre_interface_pc_web():
 
 
 _rendre_interface_pc_web()
+
+for msg in st.session_state.get("messages", []):
+    with st.chat_message(msg.get("role", "user")):
+        st.markdown(msg.get("content", ""))
+
+
 
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
     globals()["_HERMES_PC_UI_CALLED"] = True
