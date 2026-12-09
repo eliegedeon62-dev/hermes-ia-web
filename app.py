@@ -359,6 +359,7 @@ def analyser_et_executer_action_cloud(conn_db: sqlite3.Connection, texte_reponse
             contenu_action = s.split(":", 1)[1].strip()
             if "|" in contenu_action:
                 nom_outil, argument = contenu_action.split("|", 1)
+            else:
                 nom_outil, argument = contenu_action, ""
             resultat = executer_outil_cloud(conn_db, nom_outil, argument)
             return True, resultat
@@ -396,7 +397,12 @@ def generer_texte_cloud(prompt: str, api_key: str, modele: str = MODELE_CLOUD, i
         )
     payload = {"contents": [{"parts": parties_cloud}]}
     r = requests.post(url, json=payload, timeout=120)
-    r.raise_for_status()
+    if r.status_code != 200:
+        try:
+            detail = r.json().get('error', {}).get('message', r.text[:300])
+        except Exception:
+            detail = r.text[:300]
+        raise RuntimeError(f'Gemini a répondu {r.status_code} : {detail}')
     data = r.json()
     candidats = data.get("candidates", [])
     if candidats:
@@ -1026,14 +1032,14 @@ if prompt:
                     if isinstance(res_texte, str) and res_texte.strip():
                         reponse = res_texte
                 elif len(res_action) == 2:
-                    val0, reset_conv = res_action
+                    val0, reset_conv = res_action[1], False
                     if isinstance(val0, str) and val0.strip():
                         reponse = val0
 
             if reset_conv:
                 st.session_state["messages"] = []
         except Exception as exc:
-            reponse = f"Erreur lors du traitement : {exc}"
+            reponse = f"Erreur lors du traitement : {_nettoyer_erreur_api(exc)}"
         if "reponse" not in locals() or not reponse:
             if "texte_brut" in locals() and texte_brut:
                 reponse = _format_reponse_cloud(texte_brut) if "_format_reponse_cloud" in globals() else str(texte_brut)
@@ -1163,48 +1169,7 @@ for msg in st.session_state.get("messages", []):
 
 
 
-    with st.chat_message("user"):
-        _txt_user = prompt if ("prompt" in locals() and prompt) else next((m.get("content", "") for m in reversed(st.session_state.get("messages", [])) if m.get("role") == "user"), "")
-        if _txt_user:
-            st.markdown(_txt_user)
 
 
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
     globals()["_HERMES_PC_UI_CALLED"] = True
-
-
-def _texte_depuis_resultat(res):
-    if res is None:
-        return ""
-    if isinstance(res, str):
-        return res
-    if isinstance(res, list):
-        parts = []
-        for el in res:
-            if isinstance(el, str):
-                parts.append(el)
-            elif isinstance(el, dict):
-                parts.append(str(el.get("text") or el.get("content") or el))
-            else:
-                parts.append(str(el))
-        return "\n".join(x for x in parts if x).strip()
-    if isinstance(res, dict):
-        return str(res.get("text") or res.get("content") or res).strip()
-    return str(res).strip()
-
-if "generer_texte_cloud" in globals() and not getattr(generer_texte_cloud, "_hermes_wrapped", False):
-    _orig_gen_cloud = generer_texte_cloud
-    def generer_texte_cloud(*args, **kwargs):
-        try:
-            out = _orig_gen_cloud(*args, **kwargs)
-        except Exception as exc:
-            reponse = f"Erreur lors du traitement : {exc}"
-        if "reponse" not in locals() or not reponse:
-            if "texte_brut" in locals() and texte_brut:
-                reponse = _format_reponse_cloud(texte_brut) if "_format_reponse_cloud" in globals() else str(texte_brut)
-            else:
-                reponse = "Clé API manquante ou réponse vide du modèle Cloud. Vérifie ta clé Gemini ou les logs Streamlit."
-        elif "_format_reponse_cloud" in globals():
-            reponse = _format_reponse_cloud(reponse)
-        else:
-            reponse = str(reponse)
