@@ -986,7 +986,22 @@ def _rendre_interface_pc_web():
     st.text_input("Rechercher un fichier ou un document par nom", placeholder="Ex : cours analyse, facture, TP bash, photo...", key="_pc_ui_3")
     t1, t2, t3, t4 = st.tabs(["Assistant", "Documents et RAG", "Organisation et photos", "Diagnostic"])
     with t2:
-        st.info("Module Documents et RAG prêt pour l'indexation et les questions sur documents.")
+        autorise_docs = st.checkbox(
+            "J'autorise Hermès à lire uniquement les documents que je sélectionne dans cette session",
+            value=False,
+            key="_pc_auth_docs_session",
+        )
+        if not autorise_docs:
+            st.warning("Accès aux documents bloqué : coche l'autorisation ci-dessus pour importer ou analyser un fichier.")
+        else:
+            fichiers_autorises = st.file_uploader(
+                "Sélectionner un ou plusieurs documents (PC ou téléphone)",
+                accept_multiple_files=True,
+                key="_pc_upload_docs_autorises",
+            )
+            if fichiers_autorises:
+                st.session_state["_hermes_docs_autorises"] = [f.name for f in fichiers_autorises]
+                st.success(f"{len(fichiers_autorises)} document(s) autorisé(s) pour cette session : " + ", ".join(f.name for f in fichiers_autorises))
     with t3:
         st.info("Module Organisation et photos prêt.")
     with t4:
