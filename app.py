@@ -936,16 +936,28 @@ if prompt:
                 historique=historique_avant,
                 cle_api=cle_active,
             )
-            _, reponse, reset_conv = analyser_et_executer_action_cloud(
+            res_action = analyser_et_executer_action_cloud(
                 conn_db,
                 texte_brut,
             )
+            if isinstance(res_action, tuple) and len(res_action) == 3:
+                _, reponse, reset_conv = res_action
+            elif isinstance(res_action, tuple) and len(res_action) == 2:
+                reponse, reset_conv = res_action
+            else:
+                reponse, reset_conv = str(res_action), False
             if reset_conv:
                 st.session_state["messages"] = []
         except TypeError:
             try:
                 texte_brut = generer_texte_cloud(prompt, cle_active)
-                _, reponse, reset_conv = analyser_et_executer_action_cloud(conn_db, texte_brut)
+                res_action = analyser_et_executer_action_cloud(conn_db, texte_brut)
+                if isinstance(res_action, tuple) and len(res_action) == 3:
+                    _, reponse, reset_conv = res_action
+                elif isinstance(res_action, tuple) and len(res_action) == 2:
+                    reponse, reset_conv = res_action
+                else:
+                    reponse, reset_conv = str(res_action), False
                 if reset_conv:
                     st.session_state["messages"] = []
             except Exception as exc:
