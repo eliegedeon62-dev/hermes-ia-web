@@ -1,4 +1,4 @@
-from datetime import datetime
+import datetime
 import json
 import os
 from pathlib import Path
@@ -29,7 +29,7 @@ def enregistrer_memoire_regle(
     if len(regle) < 4:
         return False
     regle = regle[:240]
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
         conn_db.execute(
             "INSERT OR IGNORE INTO memoire_apprise (mode_origine, contenu, cree_le) VALUES (?, ?, ?)",
