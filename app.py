@@ -980,7 +980,6 @@ def _rendre_interface_pc_web():
         st.info("Ollama tourne uniquement sur le PC local." if _is_cloud else "Mémoire Ollama libérée.")
     if st.sidebar.button("Annuler la dernière action", use_container_width=True, key="_pc_auto_3"):
         st.info("Aucune action locale récente à annuler.")
-    st.title("Hermes IA")
     with st.expander("Presse-papier rapide"):
         st.text_area("Texte rapide", key="_presse_papier_pc", height=80)
     st.text_input("Rechercher un fichier ou un document par nom", placeholder="Ex : cours analyse, facture, TP bash, photo...", key="_pc_ui_3")
