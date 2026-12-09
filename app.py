@@ -256,7 +256,6 @@ def executer_outil_cloud(conn_db: sqlite3.Connection, nom_outil: str, argument: 
             for chemin, extrait in docs:
                 if extrait:
                     lignes_res.append(f"- {chemin} - extrait : {extrait}")
-                else:
                     lignes_res.append(f"- {chemin}")
             return "\n".join(lignes_res)
         except Exception as exc:
@@ -278,7 +277,6 @@ def analyser_et_executer_action_cloud(conn_db: sqlite3.Connection, texte_reponse
             contenu_action = s.split(":", 1)[1].strip()
             if "|" in contenu_action:
                 nom_outil, argument = contenu_action.split("|", 1)
-            else:
                 nom_outil, argument = contenu_action, ""
             resultat = executer_outil_cloud(conn_db, nom_outil, argument)
             return True, resultat
@@ -352,20 +350,17 @@ def verifier_et_formater_reponse_pdf(reponse: str, texte_source: str, pages_vali
     source_lower = (texte_source or "").lower()
     if mots_rep and source_lower:
         taux_ancrage = sum(1 for m in mots_rep if m in source_lower) / len(mots_rep)
-    else:
         taux_ancrage = 0.0
 
     if not pages_citees:
         pages_info = f"Pages consultées : {', '.join(str(p) for p in pages_valides[:5])}" if pages_valides else "Référence documentaire générale"
         reponse_formatee = f"{reponse}\n\n> {pages_info}"
-    else:
         reponse_formatee = reponse
 
     if pages_ok and taux_ancrage >= 0.35 and pages_citees:
         badge = "Confiance : Haute (ancrage vérifié et pages citées)"
     elif taux_ancrage >= 0.15 or pages_ok:
         badge = "Confiance : Moyenne (vérification partielle dans l'extrait)"
-    else:
         badge = "Confiance : Faible (peu de termes retrouvés directement dans l'extrait)"
 
     return f"{reponse_formatee}\n\n`{badge}`"
@@ -772,9 +767,7 @@ if "messages" not in st.session_state:
         if msgs_charges:
             st.session_state.conv_id = dernier_id
             st.session_state.messages = msgs_charges
-        else:
             st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
-    else:
         st.session_state.messages = [{"role": "assistant", "content": MESSAGE_ACCUEIL}]
 
 if "resumes_session" not in st.session_state:
@@ -932,7 +925,6 @@ if prompt:
     cle_active = (cle_api_saisie or _cle_api_serveur()).strip() if utiliser_cloud else ""
     if utiliser_cloud and not cle_active:
         reponse = "Ajoute une clé API Gemini (dans la barre latérale ou dans les Secrets Streamlit) pour discuter en mode Cloud."
-    else:
         try:
             historique_avant = st.session_state["messages"][:-1]
             try:
@@ -999,10 +991,6 @@ def _rendre_interface_pc_web():
         st.info("Module Organisation et photos prêt.")
     with t4:
         st.json({"environnement": "Cloud" if _is_cloud else "Local", "createur": "OKOSSI Elie Gedeon"})
-if "st.tabs" not in s and tag not in s:
-    p.write_text(s + block, encoding="utf-8"); print("UI ajoutée à app.py")
-else:
-    print("UI déjà présente ou st.tabs déjà trouvé")
 
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
     globals()["_HERMES_PC_UI_CALLED"] = True
