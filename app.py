@@ -976,6 +976,17 @@ if prompt:
     if not reponse and "generer_texte_cloud" in globals():
         _q = locals().get("prompt") or locals().get("question") or locals().get("message_utilisateur") or ""
         if _q:
+            try:
+                reponse = generer_texte_cloud(_q)
+            except TypeError:
+                try:
+                    reponse = generer_texte_cloud(_q, st.session_state.get("messages", []))
+                except Exception as _err:
+                    reponse = f"Erreur de génération : {_err}"
+            except Exception as _err:
+                reponse = f"Erreur de génération : {_err}"
+        else:
+            reponse = "Je suis prêt. Comment puis-je t'aider ?"
         try:
             reponse = generer_texte_cloud(_q)
         except TypeError:
