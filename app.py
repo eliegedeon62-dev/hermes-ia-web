@@ -996,7 +996,9 @@ st.caption("Recherche web en temps réel et assistant Cloud")
 
 
 with st.chat_message("user"):
-    st.markdown(prompt)
+    _txt_user = prompt if ("prompt" in locals() and prompt) else next((m.get("content", "") for m in reversed(st.session_state.get("messages", [])) if m.get("role") == "user"), "")
+    if _txt_user:
+        st.markdown(_txt_user)
 
 
 prompt = st.chat_input("Écris ton message ou ta question...")
