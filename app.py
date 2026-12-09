@@ -1036,17 +1036,15 @@ if prompt:
         except Exception as exc:
             reponse = f"Erreur lors du traitement : {exc}"
 
+    if "texte_brut" in locals() and texte_brut and ("reponse" not in locals() or not reponse):
+        reponse = texte_brut
     if "reponse" not in locals() or not reponse:
-            if "reponse" not in locals() or not reponse:
-                reponse = "Je suis prêt. Comment puis-je t'aider ?"
-            elif "_format_reponse_cloud" in globals():
-                reponse = _format_reponse_cloud(reponse)
-            else:
-                reponse = str(reponse)
+        reponse = "Aucune réponse générée. Vérifie la configuration du modèle Cloud ou ta clé API."
+    elif "_format_reponse_cloud" in globals():
+        reponse = _format_reponse_cloud(reponse)
+    else:
+        reponse = str(reponse)
     st.session_state["messages"].append({"role": "assistant", "content": reponse})
-    with st.chat_message("assistant"):
-        st.markdown(reponse)
-
 # [HERMES_PC_UI_SYNC]
 def _rendre_interface_pc_web():
     import os, streamlit as st
@@ -1151,6 +1149,11 @@ for msg in st.session_state.get("messages", []):
 
 
 
+
+
+
+    with st.chat_message("assistant"):
+        st.markdown(reponse)
 
 
 if "_rendre_interface_pc_web" in globals() and not globals().get("_HERMES_PC_UI_CALLED"):
